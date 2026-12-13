@@ -38,6 +38,13 @@ try {
   assert.equal(state.title, 'Learnora AI'); assert.equal(state.local, 0); assert.equal(state.session, 0);
   assert.equal(state.url, 'http://127.0.0.1:5173/');
   assert.ok(!state.text.includes('Checking local services'), 'session did not settle');
+  await evalJs('document.activeElement?.blur()');
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  assert.equal(await evalJs('document.activeElement?.textContent'), 'Skip to content');
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  assert.equal(await evalJs('document.activeElement?.className'), 'privacy');
   const requests = events.filter(x => x.method === 'Network.requestWillBeSent').map(x => x.params.request.url);
   assert.ok(requests.every(x => x.startsWith('http://127.0.0.1:5173/')), `external request: ${requests.find(x => !x.startsWith('http://127.0.0.1:5173/'))}`);
   const api = events.filter(x => x.method === 'Network.responseReceived' && x.params.response.url.includes('/api/v1/'));

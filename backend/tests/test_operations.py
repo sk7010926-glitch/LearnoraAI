@@ -153,6 +153,7 @@ class LiveTests(LocalServerCase):
 
     def test_exact_browser_boundary(self):
         for headers in ({"Origin":None},{"Origin":"null"},{"Origin":"http://localhost:8000"},
+                        {"Origin":"http://127.0.0.1:5173"},
                         {"Origin":f"http://{HOST}:{self.port}.invalid"},
                         {"Host":f"localhost:{self.port}"},{"Sec-Fetch-Site":None},
                         {"Sec-Fetch-Site":"cross-site"},{"X-Learnora-Bootstrap":None},

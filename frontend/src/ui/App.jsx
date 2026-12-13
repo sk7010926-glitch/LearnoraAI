@@ -17,11 +17,17 @@ function trapDialog(event) {
 export default function App() {
   const [ready, setReady] = useState(null), [library, setLibrary] = useState(null), [selected, setSelected] = useState(null);
   const [listError, setListError] = useState(''), [error, setError] = useState(''), [notice, setNotice] = useState('');
+  const [announcement, setAnnouncement] = useState('Checking local services.');
   const [importOpen, setImportOpen] = useState(false), [file, setFile] = useState(null), [fileError, setFileError] = useState('');
   const [transfer, setTransfer] = useState(null), [operation, setOperation] = useState(null), [deleting, setDeleting] = useState(false);
   const [activeUnit, setActiveUnit] = useState(0), [view, setView] = useState('reader');
-  const generation = useRef(0), transferAbort = useRef(null), lastTrigger = useRef(null);
+  const generation = useRef(0), transferAbort = useRef(null), lastTrigger = useRef(null), deleteTrigger = useRef(null);
   const blocked = ready?.storage !== 'ready';
+  useEffect(() => { if (notice) setAnnouncement(notice); }, [notice]);
+  useEffect(() => {
+    const unit = selected?.units?.[activeUnit];
+    if (unit) setAnnouncement(`${label(selected.document.kind, unit.ordinal)} of ${selected.units.length}.`);
+  }, [selected, activeUnit]);
 
   async function refresh() {
     setListError(''); setLibrary(null);
@@ -32,6 +38,7 @@ export default function App() {
     setError(''); setReady(null); setSelected(null); generation.current++;
     try {
       await bootstrap(); const state = (await request('/readiness')).body; setReady(state);
+      setAnnouncement(`${state.storage === 'ready' ? 'Local storage ready.' : 'Local storage unavailable.'} Privacy checks pending. Use synthetic documents only.`);
       if (state.storage === 'ready') await refresh();
     } catch (e) { setError(message(e)); }
   }
@@ -48,6 +55,8 @@ export default function App() {
     } catch (e) { if (g === generation.current) { setError(message(e)); await refresh(); } }
   }
   function closeReader() { generation.current++; setSelected(null); setActiveUnit(0); setView('reader'); requestAnimationFrame(() => lastTrigger.current?.focus()); }
+  function closeDelete() { setDeleting(false); requestAnimationFrame(() => deleteTrigger.current?.focus()); }
+  function focusLibrary() { requestAnimationFrame(() => document.querySelector('.row button, .toolbar .primary')?.focus()); }
   function choose(candidate) {
     setFile(candidate || null); setFileError('');
     if (!candidate) return;
@@ -59,28 +68,33 @@ export default function App() {
     const launch = currentLaunch(), startedGeneration = generation.current;
     if (job.launchId !== launch) { setNotice('Operation belongs to an earlier session. Refresh the library.'); await refresh(); return; }
     setOperation(job);
+    let announcedStage = `${job.state}:${job.stage}`;
+    setAnnouncement(kind === 'delete' ? 'Removing document.' : `Processing document: ${job.stage}.`);
     while (job && !['succeeded', 'failed', 'cancelled'].includes(job.state)) {
       await new Promise(resolve => setTimeout(resolve, 1000));
       if (launch !== currentLaunch()) return;
       try { job = (await request(`/operations/${encodeURIComponent(job.id)}`)).body;
         if (job.launchId !== launch) throw new ApiError('unauthorized', 'Operation session changed. Refresh the library.', 401);
-        setOperation(job); }
+        setOperation(job);
+        const stage = `${job.state}:${job.stage}`;
+        if (stage !== announcedStage) { announcedStage = stage; setAnnouncement(`${kind === 'delete' ? 'Removal' : 'Import'} ${job.state}: ${job.stage}.`); }
+      }
       catch (e) { setNotice(kind === 'delete' ? 'Removal is incomplete. Learnora will check cleanup at startup. Refresh the library after recovery.' : 'Operation status unavailable. Refresh the library before retrying.'); setOperation(null); await refresh(); return; }
     }
     setOperation(null);
     if (job?.state === 'succeeded') {
       await refresh();
       if (kind === 'import' && job.result?.document) { setImportOpen(false); setFile(null); if (generation.current === startedGeneration) await open(job.result.document); setNotice('Document imported.'); }
-      if (kind === 'delete') setNotice('Document removed from Learnora.');
+      if (kind === 'delete') { setNotice('Document removed from Learnora.'); setAnnouncement('Document removed from Learnora.'); focusLibrary(); }
     } else { setNotice(kind === 'delete' ? 'Removal is incomplete. Learnora will check cleanup at startup. Refresh the library after recovery.' : job?.error?.message || 'Import did not complete. Correct the file or retry.'); await refresh(); }
   }
   async function submitImport(event) {
     event.preventDefault(); if (!file || fileError) return;
-    const abort = new AbortController(); transferAbort.current = abort; setTransfer({ sent: 0, total: file.size, computable: false }); setError('');
+    const abort = new AbortController(); transferAbort.current = abort; setTransfer({ sent: 0, total: file.size, computable: false }); setError(''); setAnnouncement('Sending document to the local service.');
     try {
       const job = await upload(file, (sent, total, computable) => setTransfer({ sent, total, computable }), abort.signal);
       setTransfer(null); setImportOpen(false); setFile(null); await watch(job, 'import');
-    } catch (e) { setTransfer(null); setFileError(message(e)); await refresh(); }
+    } catch (e) { setTransfer(null); setFileError(message(e)); setAnnouncement('Upload interrupted or rejected. Check the file and refresh the library before retrying.'); await refresh(); }
     finally { transferAbort.current = null; }
   }
   async function cancelOperation() {
@@ -103,22 +117,23 @@ export default function App() {
     <a className="skip" href="#main">Skip to content</a>
     <header><div className="shell head"><strong>Learnora AI</strong><span>{ready?.inference === 'ready' ? 'Model available' : ready ? 'Local model unavailable; reading available when storage is ready' : 'Checking local services…'}</span></div></header>
     <main id="main" className="shell">
-      <p className="privacy" role="status">Privacy checks pending. Use synthetic documents only.</p>
+      <p className="privacy" role="status" tabIndex="0" aria-label="Privacy checks pending. Use synthetic documents only.">Privacy checks pending. Use synthetic documents only.</p>
+      <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{announcement}</p>
       {error && <div className="alert" role="alert">{error} <button onClick={check}>Check again</button></div>}
       {ready?.storage === 'blocked' && <div className="alert" role="alert">Local storage is unavailable. Check storage and restart if necessary. <button onClick={check}>Check again</button></div>}
       {ready?.storage === 'checking' && <p role="status">Checking local storage… <button onClick={check}>Check again</button></p>}
-      {notice && <p className="notice" role="status">{notice}</p>}
-      {operation && <div className="notice" role="status"><strong>{operation.kind === 'delete' ? 'Removing document' : 'Processing document'}</strong>: {operation.stage || operation.state}{operation.total ? ` (${operation.completed}/${operation.total})` : ''} {operation.cancellable && <button onClick={cancelOperation}>Cancel processing</button>}</div>}
+      {notice && <p className="notice">{notice}</p>}
+      {operation && <div className="notice"><strong>{operation.kind === 'delete' ? 'Removing document' : 'Processing document'}</strong>: {operation.stage || operation.state}{operation.total ? ` (${operation.completed}/${operation.total})` : ''} {operation.cancellable && <button onClick={cancelOperation}>Cancel processing</button>}</div>}
       {!blocked && (doc ? <>
-        <div className="toolbar"><button onClick={closeReader}>Back to Library</button><h1>{safeName(doc.displayName)}</h1><button onClick={() => setDeleting(true)}>Delete document</button></div>
+        <div className="toolbar"><button onClick={closeReader}>Back to Library</button><h1>{safeName(doc.displayName)}</h1><button onClick={event => { deleteTrigger.current = event.currentTarget; setDeleting(true); }}>Delete document</button></div>
         <div className="reader-layout"><section className="card" aria-label="Document reader"><h2 id="reader-heading" tabIndex="-1">Reader</h2><div className="unit-controls"><button disabled={activeUnit === 0} onClick={() => setActiveUnit(activeUnit - 1)}>Previous</button><span>{unit ? `${label(doc.kind, unit.ordinal)} of ${units.length}` : 'No source units'}</span><button disabled={activeUnit >= units.length - 1} onClick={() => setActiveUnit(activeUnit + 1)}>Next</button></div>
           {unit && <article><h3>{label(doc.kind, unit.ordinal)}</h3>{unit.readable ? <p className="source">{selected.text.slice(codePointToIndex(selected.text, unit.startCp), codePointToIndex(selected.text, unit.endCp))}</p> : <p className="notice">This page has no readable text and is excluded from analysis.</p>}</article>}</section>
           <aside className="card aside" aria-label="Study availability"><h2>Study</h2><p>Summary and Ask will be added in M9.</p><p>{ready?.inference === 'ready' ? 'The local model is available.' : 'The local model is unavailable. Reading remains available.'}</p></aside></div>
       </> : <section aria-label="Document library"><div className="toolbar"><div><h1>Library</h1><p>Open a document to read its sources.</p></div><button className="primary" onClick={event => { lastTrigger.current = event.currentTarget; setImportOpen(true); setFileError(''); }}>Import document</button></div>
         {listError ? <div className="alert" role="alert">{listError} <button onClick={refresh}>Retry</button></div> : library === null ? <p role="status">Loading documents…</p> : library.length === 0 ? <div className="card"><h2>Your library is empty</h2><p>Import a text-based PDF or UTF-8 TXT to begin.</p></div> : <div className="card list">{library.map((item, index) => <div className="row" key={item.id}><button onClick={event => { lastTrigger.current = event.currentTarget; open(item); }} aria-label={`Open ${item.displayName}, ${item.kind.toUpperCase()}, entry ${index + 1}`}>{safeName(item.displayName)}</button><span>{item.kind.toUpperCase()}</span><time dateTime={item.createdUtc}>{date(item.createdUtc)}</time></div>)}</div>}</section>)}
     </main>
-    {importOpen && <div className="overlay"><div role="dialog" aria-modal="true" aria-labelledby="import-title" className="dialog" onKeyDown={e => { trapDialog(e); if (e.key === 'Escape' && !transfer) { setImportOpen(false); setFile(null); lastTrigger.current?.focus(); } }}><h2 id="import-title">Import document</h2><p>One text-based PDF or UTF-8 TXT. No scanned-only PDFs. Up to 5 MiB and 30,000 extracted characters.</p><p>Server cancellation begins only after upload acceptance and only while processing is cancellable.</p><form onSubmit={submitImport}><label htmlFor="file">Choose file</label><input id="file" autoFocus type="file" accept=".pdf,.txt,application/pdf,text/plain" aria-describedby={fileError ? 'file-error' : undefined} onChange={e => choose(e.target.files?.[0])} disabled={!!transfer}/>{file && <p>{file.name} ({file.size} bytes)</p>}{fileError && <p id="file-error" className="field-error" role="alert">{fileError}</p>}{transfer && <p role="status">Sending {transfer.sent} bytes{transfer.computable ? ` of ${transfer.total}` : ''}. Closing the transfer may not stop server processing.</p>}<div className="actions"><button type="button" onClick={() => { if (transfer) transferAbort.current?.abort(); else { setImportOpen(false); setFile(null); lastTrigger.current?.focus(); } }}>{transfer ? 'Stop transfer' : 'Cancel'}</button><button className="primary" disabled={!file || !!fileError || !!transfer}>Import</button></div></form></div></div>}
-    {deleting && doc && <div className="overlay"><div role="alertdialog" aria-modal="true" aria-labelledby="delete-title" className="dialog" onKeyDown={e => { trapDialog(e); if (e.key === 'Escape') setDeleting(false); }}><h2 id="delete-title">Delete “{doc.displayName}”?</h2><p>This removes the local document, extracted text and linked study data. Active work will stop. Your original file stays. You cannot undo this action.</p><div className="actions"><button autoFocus onClick={() => setDeleting(false)}>Cancel</button><button className="danger" onClick={confirmDelete}>Delete from Learnora</button></div></div></div>}
+    {importOpen && <div className="overlay"><div role="dialog" aria-modal="true" aria-labelledby="import-title" className="dialog" onKeyDown={e => { trapDialog(e); if (e.key === 'Escape' && !transfer) { setImportOpen(false); setFile(null); lastTrigger.current?.focus(); } }}><h2 id="import-title">Import document</h2><p>One text-based PDF or UTF-8 TXT. No scanned-only PDFs. Up to 5 MiB and 30,000 extracted characters.</p><p>Server cancellation begins only after upload acceptance and only while processing is cancellable.</p><form onSubmit={submitImport}><label htmlFor="file">Choose file</label><input id="file" autoFocus type="file" accept=".pdf,.txt,application/pdf,text/plain" aria-describedby={fileError ? 'file-error' : undefined} onChange={e => choose(e.target.files?.[0])} disabled={!!transfer}/>{file && <p>{file.name} ({file.size} bytes)</p>}{fileError && <p id="file-error" className="field-error" role="alert">{fileError}</p>}{transfer && <p>Sending {transfer.sent} bytes{transfer.computable ? ` of ${transfer.total}` : ''}. Closing the transfer may not stop server processing.</p>}<div className="actions"><button type="button" onClick={() => { if (transfer) transferAbort.current?.abort(); else { setImportOpen(false); setFile(null); lastTrigger.current?.focus(); } }}>{transfer ? 'Stop transfer' : 'Cancel'}</button><button className="primary" disabled={!file || !!fileError || !!transfer}>Import</button></div></form></div></div>}
+    {deleting && doc && <div className="overlay"><div role="alertdialog" aria-modal="true" aria-labelledby="delete-title" className="dialog" onKeyDown={e => { trapDialog(e); if (e.key === 'Escape') closeDelete(); }}><h2 id="delete-title">Delete “{doc.displayName}”?</h2><p>This removes the local document, extracted text and linked study data. Active work will stop. Your original file stays. You cannot undo this action.</p><div className="actions"><button autoFocus onClick={closeDelete}>Cancel</button><button className="danger" onClick={confirmDelete}>Delete from Learnora</button></div></div></div>}
   </>;
 }
 

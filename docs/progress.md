@@ -40,7 +40,7 @@
 
 **Phase 5 M7 — Approved for synthetic-data development.** The [M7 review](m7-inference-review.md) preserves the local Ollama integration, twice-repeated live SRS evaluation, fresh holdout results, context accounting, latency/resource measurements and 106 passing synthetic tests. Accuracy, context-accounting and privacy limitations remain open.
 
-**Phase 5 M8 — Frontend Library and Document Reader (pending verification).** The [M8 review](m8-frontend-review.md) records implementation, pinned dependencies, blocked installation/build/browser checks, and an inconclusive regression run in the current storage environment. No M9 work has started.
+**Phase 5 M8 — Frontend Library and Document Reader (conditional synthetic-development approval candidate; approval withheld).** The [M8 review](m8-frontend-review.md) records pinned React 18.3.1 and patched Vite 7.3.8, zero npm advisories, reproducible offline install, a passing production build, actual Chrome PDF/TXT, keyboard and privacy checks, and a final 108/108 backend regression. The 60-second backend deadline and Vite proxy 408 propagation were verified; an active Chrome upload safely reports interruption around 66 seconds. Native Narrator import, privacy warning and dialog focus checks passed, but native reader keyboard navigation and Contrast theme remain unverified and are scheduled for M11. Broader process-scoped privacy tracing also remains at M11. No M9 work has started.
 
 ## SDLC roadmap
 
@@ -59,10 +59,10 @@ Phases describe the development process. V1–V3 describe product scope. Repeat 
 
 ## Decisions for review
 
-Independent upload limits passed synthetic loopback tests. Review the provisional 60-second intake deadline and verify real browser behavior at integration. Token accounting and frontend tooling remain later decisions.
+Independent upload limits passed synthetic loopback tests. React/Vite tooling is pinned, audited and built. The backend 60-second intake deadline is directly verified; active browser uploads receive safe reconciliation guidance on interruption. Native Narrator reader navigation and Contrast theme/320 px checks are scheduled for M11. End-to-end context accounting and independent scoring remain open.
 
 Created and checked %LOCALAPPDATA%\LearnoraAI with synthetic data. The directory passed local path, registered sync-root and current-user access checks. Application storage behavior remains unverified.
 
 ## Blockers
 
-M7 is approved for synthetic-data development. M8 verification remains pending. Use synthetic data only until explicit privacy acceptance. Native write tracing, unregistered sync tools, full application storage behavior, scoped isolation, DNS monitoring, production AI quality, independent evaluation, frontend integration and end-to-end performance remain open.
+M7 is approved for synthetic-data development. M8 may be considered for conditional synthetic-data development approval, but no approval is recorded. Use synthetic data only until explicit privacy acceptance. M11 must finish native Narrator reader navigation, Windows Contrast theme and 320 px checks, process-scoped write/network/DNS monitoring, browser cache/crash inspection, unregistered sync review, independent AI scoring and end-to-end performance. M9 has not begun.

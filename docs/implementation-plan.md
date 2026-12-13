@@ -1,0 +1,69 @@
+# Learnora AI — V1 implementation plan
+
+Phase 4D · Planning complete, Phase 5 authorization pending
+
+Build only FR-01–FR-07 and NFR-01–NFR-06. FR-08, FR-09, FR-10, FR-11 and FR-12 remain unchanged for later releases. No future tables, routes or navigation in V1. The [SRS](requirements.md) and its acceptance criteria take precedence. All paths below are proposed work locations, not new deliverables in this phase.
+
+Use synthetic inputs only until explicit privacy acceptance. Retain the [verified environment](environment-setup.md), [development configuration](technical-decisions.md) and zero-cost [project rules](project-rules.md). No paid software, credits, subscriptions, cloud inference, model downloads or external runtime assets.
+
+## Final database and cross-design review
+
+**Design verdict:** The [SQLite design](database-design.md) is sufficient for V1 implementation planning. No additional table, persistent job queue or schema change is required. This completes the design review. Runtime behavior still requires tests.
+
+- The two strict records cover library identity, immutable reader text and source navigation. Random IDs distinguish same-name imports. The listing index and composite unit key match read and cascade paths. Enforce foreign keys on every connection. The application must validate cross-row bounds, contiguous numbering and at least one readable unit before commit.
+- The single writer and short transactions fit the [architecture](system-architecture.md). Never hold a transaction during model work. Test crash points around both deletion commits and migration version updates. Reject unknown nonempty stores and newer versions. Never reset a store to recover from an error.
+- The [API](api-design.md) and [interface](ui-ux-design.md) can use the existing schema. The following interpretations resolve design differences without adding endpoints or changing requirements.
+
+| Review finding | V1 resolution and verification |
+| --- | --- |
+| Earlier architecture describes extractive FR-04 as proposed. | Approved SRS controls. Return one to five verbatim cited points when supported. Preserve fact coverage, partial-range disclosure and uncertainty checks. |
+| TXT separators sit outside source ranges. PDF pages can have empty spans. Browser text offsets differ from Python. | Count normalized code points before chunking. Compute coverage over readable unit spans only. Report unreadable units separately. Never search across page joins. Convert offsets at the UI boundary and test emoji, repeated excerpts and blank pages. |
+| Document ETags contain only a version. Multiple documents start at version 1. | Always pair the route ID with its own ETag. Check the launch, operation and selection generation too. Recheck ready state before returning cached content. A version match alone cannot authorize publication. |
+| Upload transfer precedes the operation ID. | Approved: disclose that server cancellation starts only after acceptance and only while cancellable. Before submission dismissal sends nothing. After an interrupted transfer reconcile the library before retry. |
+| A deleting document disappears before cleanup succeeds. In-memory jobs expire on restart. | Approved: use general recovery messaging. Never infer deletion success from list absence. Clear linked results immediately, resume cleanup from durable intent and report completion only after final commit. |
+| Readiness describes services, not privacy certification. | Approved: retain the pending-verification indicator and synthetic-use warning. Block private views on unsafe storage. A missing model leaves safe reading available. |
+| A root outside sync does not constrain framework temporary files. | Check the root before accepting upload bodies. Test spooling, SQLite sidecars, worker scratch files, browser caches and logs. Block writes when confinement cannot be verified. |
+
+## Milestone gates
+
+Proceed in order. Each row depends on the previous approved baseline and lists its direct inputs. File names are illustrative within existing folders. Use the matching backend test module under `backend/tests/` or colocated frontend tests. Reuse synthetic fixtures. Start with Python standard-library tests and existing packages. Review any missing free tooling before adding it.
+
+For **every milestone**, record the baseline revision or exact changed-file diff, run the listed checks and affected regressions, and record expected versus actual results under the [SRS traceability convention](requirements.md#verification-and-traceability). Link evidence to the [API verification map](api-design.md#requirement-to-design-traceability). Preserve failures and mark blocked checks explicitly. Review the diff for private or generated files. Stop for approval before advancing. On failure isolate the change and restore only that milestone's changes to the accepted baseline, preserving unrelated work. Never roll a database backward with an application rollback.
+
+### Foundation and document lifecycle
+
+Backend module paths are relative to `backend/app/`. Test filenames refer to `backend/tests/`.
+
+| Milestone and inputs | Files and tasks | Required checks before approval | Failure containment |
+| --- | --- | --- | --- |
+| M1 · Storage boundary. Windows and standard library | `storage/guard.py`, `test_guard.py`. Resolve the private root, validate ACLs, sync and redirection before writes. Guard cleanup and redact diagnostics. | NFR-02, NFR-03. Test allowed synthetic root, unknown sync state, junction, traversal and shared permissions. Denied cases write nothing, including system temp. | Disable storage. Remove only owned synthetic probes. |
+| M2 · Repository. M1 and sqlite3 | `storage/repository.py`, `storage/migrations/`, `test_repository.py`. Implement the two records, constraints, connection policy, atomic inserts, source reads and recovery. | FR-01, FR-03, FR-07, NFR-02. Verify duplicate names, invalid spans, ordering, cascades, rollback, journal placement, interrupted migration and refusal of newer schemas. | Roll back the active transaction. Block incompatible stores and retain the last committed version. |
+| M3 · Extraction. M1–M2 and pypdf | `documents/extract.py`, `documents/worker.py`, `test_extract.py`. Bound parser resources, normalize text and preserve unit ranges. | FR-02, FR-03, NFR-04, NFR-05. Run every SRS invalid class and both exact and over-limit boundaries. Include renamed binary, mixed pages, CRLF, memory failure and worker cancellation. | Stop worker and clean staging. Never publish a partial import. |
+| M4 · Local service. M1–M2, FastAPI and Uvicorn | `main.py`, `session.py`, `operations.py`, `test_operations.py`. Add session, readiness, status, cancellation, one heavy slot and safe errors. Use controlled tasks. | NFR-01–NFR-05. Test exact host/origin, expired launch, missing bearer, blocked storage, busy state, late completion, commit barrier and terminal expiry. Inspect errors for synthetic markers. | Stop owned service and invalidate volatile state. |
+| M5 · Document routes. M2–M4 and python-multipart | `documents/routes.py`, `test_documents.py`. Connect import, listing, reader and confirmed deletion. Guard before spooling, validate If-Match and serialize deletion against active work. | FR-01–FR-03, FR-07. Stream without declared length, test independent multipart overhead, restart and reopen, stale versions, no-request dismissal, disconnect and both deletion crash boundaries. Verify original unchanged. | Reconcile lost replies. Roll back uncommitted changes and resume durable deletion safely. |
+
+### Study and integration
+
+| Milestone and inputs | Files and tasks | Required checks before approval | Failure containment |
+| --- | --- | --- | --- |
+| M6 · Evidence. M2–M3, no model required | `study/retrieval.py`, `study/validation.py`, `test_evidence.py`. Build transient windows, coverage, citation checks and abstention with controlled selections. | FR-04–FR-06, NFR-04. Test middle-only facts, cross-window conflict, wrong claims with valid IDs, foreign spans, qualifiers, unreadable units and missing evidence. Verify exact excerpts and coverage. | Withhold unsafe results and discard indexes. |
+| M7 · Local AI. M4–M6 and installed Ollama | `inference/ollama.py`, `study/routes.py`, `backend/prompts/`, `test_study.py`. Connect summary and question routes. Enforce digest, local-only settings, token fit, structured output, cancellation and deadlines. | FR-04–FR-06, NFR-01, NFR-05, NFR-06. Reject blanks before inference. Simulate malformed output, missing model, overflow, slow load and deleted source. Verify one local synthetic smoke request and no pull. | Disable AI operations. Preserve reading and discard late output. |
+| M8 · Library and reader. M4–M5 plus approved React/Vite tooling | `frontend/package.json`, lockfile, Vite configuration, `frontend/src/{client,library,reader}/`. Wire session, readiness, upload, progress, library, source reading and delete confirmation. | FR-01–FR-03, FR-07, NFR-02, NFR-03. Test real browser headers, local proxy, duplicate names, upload limitation, cancellation races, interrupted cleanup and no persistent private state. | Stop the development UI. Keep backend records intact. |
+| M9 · Study workspace. M6–M8 | `frontend/src/study/` and shared client. Integrate both tools, warnings, coverage, source focus and return. Reject superseded responses. | FR-04–FR-06, NFR-04–NFR-06. Walk all ten API routes across M8–M9. Test switch-away-and-back, uncertainty, limited mode, keyboard and screen reader, 200% text and 320 px reflow. | Suppress unverified results and restore the prior reader build. |
+| M10 · Windows launch. M7–M9 and local production build | `scripts/start-learnora.ps1`, startup checks under `scripts/`. Plan a user shortcut, one instance, verified service reuse, readiness wait and owned-process shutdown. | NFR-01–NFR-05. Test paths with spaces, fresh login, second launch, occupied port, missing assets/model, recovery, no admin rights and no Vite runtime. Verify packaged same-origin behavior. | Stop only owned processes. Preserve existing Ollama instances and storage. |
+| M11 · Integrated evidence. M1–M10 | `scripts/benchmarks/`, `backend/tests/`, frontend tests and linked evidence under `docs/`. Exercise the candidate build against the gates below. | Trace all 13 V1 requirements. Reconcile failures with the SRS before proposing Phase 6 verification. A blocked privacy or quality check is not a pass. | Hold progression, keep synthetic-only use and return defects to their owning milestone. |
+
+## Evaluation and privacy gates
+
+- **Reuse evidence, isolate experiments.** Preserve the [baseline](benchmark-results.md) and [PoC failures](ai-reliability-results.md). Inspect `fixtures.py`, `suite.py` and `trial.py` for reusable synthetic generators, keys and measurement routines. Verify fixture hashes and counters. Keep model unloading and hard-coded environment checks in the harness. Never import benchmark modules into production. Review the existing selection prompt as a candidate against a controlled output contract. Treat `reliability.py` patterns and fallback logic as hypotheses. Test independently with counterexamples before adopting any behavior.
+- **AI gate.** Use Gemma 3 1B, 4,096 context and 512 maximum output tokens. Verify the rendered input budget before inference. Repeat the frozen evaluation twice, scoring each run separately. Require at least 8/10 fully grounded answers, 5/5 correct uncertainty responses, at least two of three key facts per document and support for every displayed point. Check citation validity separately from grounding. Count refusals as misses on answerable cases. Report coverage and failures. Previously seen transfer and blind cases are regression tests now. Obtain independent human scoring and fresh unseen synthetic documents including paraphrases and long-range contradictions.
+- **Performance gate.** Follow the [feasibility protocol](feasibility-study.md#phase-3b-benchmark-protocol-for-approval) for first and repeated extraction, unloaded and warm inference, resource peaks and failures. Measure end-to-end UI timing separately. Test first-use delay, bounded worker failure and complete multi-window timing. Keep the 5 MiB and 30,000-character limits and [timeouts](technical-decisions.md) provisional until reviewed.
+- **Privacy gate.** Under authorized scoped network blocking and monitoring, test browser, backend, model and launcher through startup, import, study, missing model, cancellation, deletion and restart. Inspect IPv4/IPv6 listeners, attempted external traffic and DNS. Trace synthetic markers through private storage, scratch files, logs, URLs, caches and crash cleanup. Require the full SRS checks and explicit acceptance. Never disable Codex connectivity. Without an authorized test environment, record isolation as blocked.
+
+## Readiness and open decisions
+
+**Ready to request Phase 5 approval for M1 only.** No known design blocker prevents synthetic foundation work. No implementation, installation or release is authorized by this plan.
+
+- Before M3, choose and test a Windows worker memory and time bound. Before M4–M5, review the proposed session bootstrap, 16 KiB transport allowances and five-minute terminal retention. Distinguish input rejection from job failure.
+- Before M7, demonstrate reliable context accounting and service identity checks. If either is unresolved, keep model calls disabled. Before M8, approve free compatible frontend versions and test tooling. Check origin and Fetch Metadata behavior in development and packaged modes.
+- Independent review, first-use performance and access to scoped monitoring remain outstanding. Missing monitoring blocks privacy acceptance and private data use. A small synthetic success cannot authorize production AI or release.

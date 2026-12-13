@@ -1,5 +1,6 @@
 """Run with the project venv: python -B -m backend.app.main"""
 import asyncio
+import os
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -7,9 +8,11 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from .documents.routes import router as documents
+from .inference import ollama
 from .operations import Operations
 from .session import HOST, PORT, PREFIX, Fault, Session
 from .storage import repository
+from .study.routes import router as study
 
 
 def _error(fault):
@@ -42,7 +45,7 @@ async def _maintain(state):
 @asynccontextmanager
 async def _lifespan(app):
     state = app.state
-    state.session = Session(state.port)
+    state.session = Session(state.port, dev_origin=state.dev_origin)
     state.ops = Operations(state.session.launch_id, current=_current)
     state.storage = "checking"
     maintenance = asyncio.create_task(_maintain(state))
@@ -55,17 +58,18 @@ async def _lifespan(app):
         await asyncio.to_thread(state.ops.close)
 
 
-def create_app(port=PORT):
+def create_app(port=PORT, *, dev_origin=False):
     app = FastAPI(lifespan=_lifespan, docs_url=None, redoc_url=None, openapi_url=None,
                   redirect_slashes=False)
     app.state.port = port
+    app.state.dev_origin = dev_origin
 
     @app.middleware("http")
     async def boundary(request: Request, call_next):
         state = app.state
         try:
-            upload = state.session.authorize(request.scope)
-            if not upload:
+            body_mode = state.session.authorize(request.scope)
+            if not body_mode:
                 async with asyncio.timeout(2):
                     async for chunk in request.stream():
                         if chunk:
@@ -98,11 +102,21 @@ def create_app(port=PORT):
     @app.get(PREFIX + "/readiness")
     async def readiness():
         storage = app.state.storage
-        mode = {"checking": "starting", "ready": "limited", "blocked": "blocked"}[storage]
-        reasons = ["inference_unavailable"]
+        inference = "ready" if await asyncio.to_thread(ollama.check_readiness) else "unavailable"
+        if storage == "checking":
+            mode = "starting"
+        elif storage == "blocked":
+            mode = "blocked"
+        elif inference == "ready":
+            mode = "ready"
+        else:
+            mode = "limited"
+        reasons = []
         if storage != "ready":
             reasons.append("storage_" + storage)
-        return dict(mode=mode, storage=storage, inference="unavailable", reasons=reasons)
+        if inference != "ready":
+            reasons.append("inference_unavailable")
+        return dict(mode=mode, storage=storage, inference=inference, reasons=reasons)
 
     @app.get(PREFIX + "/operations/{opId}")
     def status(opId: str):
@@ -115,15 +129,16 @@ def create_app(port=PORT):
         return JSONResponse(operation, status_code=code)
 
     app.include_router(documents, prefix=PREFIX)
+    app.include_router(study, prefix=PREFIX)
     return app
 
 
-def server(port=PORT):
-    config = uvicorn.Config(create_app(port), host=HOST, port=port, workers=1,
+def server(port=PORT, *, dev_origin=False):
+    config = uvicorn.Config(create_app(port, dev_origin=dev_origin), host=HOST, port=port, workers=1,
                             proxy_headers=False, access_log=False, log_config=None,
                             log_level="critical", server_header=False, ws="none", http="h11")
     return uvicorn.Server(config)
 
 
 if __name__ == "__main__":
-    server().run()
+    server(dev_origin=os.environ.get("LEARNORA_DEV_ORIGIN") == "1").run()

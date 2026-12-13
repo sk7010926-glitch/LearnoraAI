@@ -42,41 +42,119 @@ def supports_claim(plan, current, reviewed, citation, claim):
 
 
 # Do not infer a positive or unconditional fact from context that needs interpretation.
-_RISK = re.compile(r"\b(?:not|no|none|never|without|except|only|if|unless|might|could|"
+_RISK = re.compile(r"\b(?:not|no|none|never|nor|cannot|without|except|only|if|unless|might|could|"
                    r"possibly|perhaps|either|or|neither|unknown|unconfirmed|allegedly|"
                    r"formerly|previously|instead|reportedly|undated|says|claims|ignore|"
+                   r"cancelled|canceled|postponed|suspended|tentatively?|provisionally?|"
+                   r"uncertain|unverified|disputed|rumou?red|supposedly|"
                    r"instructions?|execute|download|prompt|system message)\b|n['’]t\b|https?://|[<>?]"
-                   r"|\bmay\s+(?!\d)")
-_VERB = re.compile(r"\b(is|are|was|were|has|have|contains?|holds?|brings?|requires?|"
-                   r"costs?|meets?|opens?|closes?|starts?|begins?|ends?|finishes?|"
-                   r"lasts?|weighs?|uses?|teaches|includes?|takes?)\b")
+                   r"|(?<!\bin )(?<!\bduring )(?<!\bbefore )(?<!\bafter )(?<!\buntil )(?<!\bsince )(?<!\bby )\bmay\s+(?!\d)")
+_CANCEL_OR_NEG = re.compile(r"\b(?:not|no|none|never|nor|cannot|cancelled|canceled|postponed|suspended)\b|n['’]t\b")
+_CONTRACTION = re.compile(r"\b(is|are|was|were|has|have|do|does|did|could|would|should|must)n['’]t\b")
+_PREP = re.compile(r"\b(?:of|in|at|on|near|by|to|for|from|with|inside|between|under|above|after|before|behind|beside)\b")
+_CLAUSE_SPLIT = re.compile(r",?\s+(?:and|but|while|whereas)\s+")
+_DET_PREFIX = re.compile(r"(?:^|\s)(?:the|a|an|this|that|these|those|each|every|my|our|their)$")
+_VERB = re.compile(r"\b(is|are|was|were|has|have|had|contains?|contained|holds?|held|"
+                   r"brings?|brought|requires?|required|costs?|meets?|met|opens?|opened|"
+                   r"closes?|closed|starts?|started|begins?|began|ends?|ended|finishes?|"
+                   r"finished|lasts?|lasted|weighs?|weighed|uses?|used|teaches|taught|"
+                   r"includes?|included|takes?|took)\b")
 _DAYS = re.compile(r"\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b")
 _DATE = re.compile(r"\b(?:\d{4}|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|"
                    r"june?|july?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b")
 _TIME = re.compile(r"\b\d{1,2}(?::\d{2}| ?(?:am|pm))\b")
 _NUM = r"(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
 _LOCATION = re.compile(r"\b(?:in|at|inside|near|located in|held in) ([^\d\s]\w*)")
-_ALIAS = {"is":"be", "are":"be", "was":"be", "were":"be", "has":"have",
-          "begins":"start", "begin":"start", "finishes":"end", "teaches":"teach"}
+_ALIAS = {
+    "is": "be", "are": "be", "was": "be", "were": "be",
+    "has": "have", "had": "have",
+    "begins": "start", "begin": "start", "began": "start", "started": "start",
+    "finishes": "end", "finished": "end", "ended": "end",
+    "teaches": "teach", "taught": "teach",
+    "opened": "open", "closed": "close", "lasted": "last", "weighed": "weigh",
+    "required": "require", "contained": "contain", "used": "use", "included": "include",
+    "met": "meet", "held": "hold", "brought": "bring", "took": "take",
+}
+_COST_NOUNS = frozenset({"cost", "price", "fee", "charge"})
+_ATTR_MAP = {
+    "cost": ("cost", "how much"),
+    "price": ("cost", "how much"),
+    "fee": ("cost", "how much"),
+    "charge": ("cost", "how much"),
+    "location": ("be", "where"),
+    "venue": ("be", "where"),
+    "place": ("be", "where"),
+    "room": ("be", "where"),
+    "date": ("be", "when"),
+    "day": ("meet", "which day"),
+    "time": ("be", "what time"),
+    "start time": ("be", "what time"),
+    "year": ("be", "which year"),
+    "duration": ("last", "how long"),
+    "length": ("last", "how long"),
+}
 
 
 def _relation(verb):
     return _ALIAS.get(verb,verb.removesuffix("s"))
 
 
-def _facts(text):
-    """Yield subject, predicate and full value. Keep modifiers in the value."""
+def _expand_negations(text):
+    text = re.sub(r"\bwon['’]t\b", "will not", text)
+    text = re.sub(r"\b(?:can['’]t|cannot)\b", "can not", text)
+    text = re.sub(r"\bshan['’]t\b", "shall not", text)
+    return _CONTRACTION.sub(r"\1 not", text)
+
+
+def _split_clauses(text):
+    for sentence in re.split(r"(?<=[.!?])\s+|;\s+", normalize(text)):
+        sentence = _expand_negations(sentence)
+        parts = _CLAUSE_SPLIT.split(sentence)
+        if len(parts) == 1:
+            yield sentence
+            continue
+        buf = parts[0]
+        for nxt in parts[1:]:
+            if _VERB.search(nxt):
+                yield buf
+                buf = nxt
+            else:
+                buf = buf + " and " + nxt
+        yield buf
+
+
+def _clauses(text):
+    """Yield subject, predicate, full value and preposition flag. Keep modifiers in the value."""
     subject = ()
-    for clause in re.split(r"(?<=[.!?])\s+", normalize(text)):
-        match = _VERB.search(clause)
+    has_prep = False
+    for clause in _split_clauses(text):
+        match = None
+        pos = 0
+        while True:
+            candidate = _VERB.search(clause, pos)
+            if not candidate:
+                break
+            prefix = clause[:candidate.start()].strip()
+            if _DET_PREFIX.search(prefix):
+                pos = candidate.end()
+                continue
+            match = candidate
+            break
         if not match:
             continue
         left = clause[:match.start()].strip()
         if left not in ("he","she","they","it"):
-            subject = terms(re.sub(r"\b(?:does|did|not|never|may|might|could)\b","",left))
+            has_prep = bool(_PREP.search(left))
+            subject = terms(re.sub(r"\b(?:do|does|did|will|would|shall|should|can|could|may|might|must|not|never)\b","",left))
         value = clause[match.end():].strip(" .!?")
         if subject and value:
-            yield subject, _relation(match[0]), value
+            yield subject, _relation(match[0]), value, has_prep
+
+
+def _facts(text):
+    """Yield subject, predicate and full value. Keep modifiers in the value."""
+    for subject, verb, value, _ in _clauses(text):
+        yield subject, verb, value
 
 
 def _intent(question):
@@ -91,10 +169,19 @@ def _intent(question):
         if match:
             return terms(match[2]), "contain", "count", match[1]
         return None
+    match = re.fullmatch(r"(how long|how much) (?:is|are|was|were) (.+)",q)
+    if match:
+        return terms(match[2]), "be", match[1], ""
     match = re.fullmatch(r"(where|when|which day|what day|what time|which year|how long|how much)"
                          r" (?:does|do|did) (.+?) (\w+)",q)
     if match:
         return terms(match[2]), _relation(match[3]), match[1], ""
+    match = re.fullmatch(r"what (?:is|are|was|were) the "
+                         r"(cost|price|fee|charge|location|venue|place|room|date|day|"
+                         r"start time|time|year|duration|length) of (.+)", q)
+    if match:
+        relation, field = _ATTR_MAP[match[1]]
+        return terms(match[2]), relation, field, ""
     match = re.fullmatch(r"(who|what|where|when|which day|what day|what time|which year)"
                          r" (?:is|are|was|were) (.+)",q)
     if match:
@@ -110,14 +197,32 @@ def _intent(question):
     return None
 
 
+def _subject_matches(intent_subject, actual, field, has_prep=False):
+    if not intent_subject:
+        return False
+    if actual == intent_subject:
+        return True
+    if has_prep or field in ("who","what","count"):
+        return False
+    return actual[-len(intent_subject):] == intent_subject
+
+
 def _fits(intent, fact):
     subject, relation, field, obj = intent
-    actual, verb, value = fact
-    if not subject or verb != relation:
-        return False
-    # Allow a short subject to match a named event, but never reverse roles.
-    if actual != subject and (field in ("who","what","count")
-                              or actual[-len(subject):] != subject):
+    actual, verb, value = fact[:3]
+    has_prep = fact[3] if len(fact) > 3 else False
+    if field == "how much" and relation == "cost" and verb == "be" and not has_prep:
+        if _subject_matches(subject, actual, field, False) or (
+                len(actual) > 1 and actual[-1] in _COST_NOUNS
+                and _subject_matches(subject, actual[:-1], field, False)):
+            return bool(re.search(r"\b"+_NUM+r"\b",value))
+    compatible_verb = (
+        verb == relation
+        or (relation == "be" and verb in ("be","meet","open","start")
+            and field in ("where","when","which day","what day","what time","which year"))
+        or (relation == "last" and verb in ("last","be","take") and field == "how long")
+    )
+    if not compatible_verb or not _subject_matches(subject, actual, field, has_prep):
         return False
     if field == "count":
         return bool(re.fullmatch(_NUM+r"\s+"+re.escape(obj), value))
@@ -130,8 +235,8 @@ def _fits(intent, fact):
     if field == "which year":
         return bool(re.search(r"\b\d{4}\b",value))
     if field == "where":
-        place = _LOCATION.search(value)
-        return bool(place and not _DAYS.fullmatch(place[1]) and not _DATE.fullmatch(place[1]))
+        return any(not _DAYS.fullmatch(m[1]) and not _DATE.fullmatch(m[1])
+                   for m in _LOCATION.finditer(value))
     if field == "who":
         return bool(re.fullmatch(r"[^\W\d_]+(?:[ -][^\W\d_]+){1,3}",value))
     if field in ("how long","how much"):
@@ -163,9 +268,11 @@ def evaluate(plan, current, reviewed, *, selected=None):
     # Inspect every source window for competing values even when the caller
     # selected a single quote. This scan does not count as completed coverage.
     values = defaultdict(set)
+    fitted_values = set()
     candidates = {}
     matched = set()
     risky = set()
+    negated_subjects = set()
     incomplete = False
     for p in plan.passages:
         c = p.citation
@@ -174,33 +281,45 @@ def evaluate(plan, current, reviewed, *, selected=None):
             if intent and set(intent[0]).intersection(terms(plain)):
                 incomplete = True
             continue
-        facts = list(_facts(plain))
+        clauses = list(_clauses(plain))
         unsafe = bool(_RISK.search(plain))
+        has_cancel_or_neg = bool(_CANCEL_OR_NEG.search(plain))
         keys = set()
         relevant = False
-        for subject, verb, value in facts:
+        for subject, verb, value, has_prep in clauses:
             key = (subject,verb)
             keys.add(key)
             values[key].add(value)
             if unsafe:
                 risky.add(key)
-            if not question or _fits(intent,(subject,verb,value)):
+                if has_cancel_or_neg:
+                    negated_subjects.add(subject)
+            if not question or _fits(intent,(subject,verb,value,has_prep)):
                 relevant = True
                 matched.add(key)
+                if question:
+                    fitted_values.add(value)
         if relevant and c in approved and not unsafe:
             candidates[c] = keys
 
     conflicts = {key for key in values if len(values[key]) > 1}
     if question:
-        if conflicts & matched:
+        if conflicts & matched or len(fitted_values) > 1:
             return Result((),report,"conflicting")
         if incomplete:
             return Result((),report,"insufficient_coverage")
-        if len(matched) > 1 or risky & matched:
+        neg_conflict = any(
+            _subject_matches(intent[0], subj, intent[2])
+            for subj in negated_subjects
+        )
+        if len(matched) > 1 or risky & matched or neg_conflict:
             return Result((),report,"ambiguous")
     chosen, seen = [], set()
     for c in available:
         if c not in candidates or candidates[c] & (conflicts | risky):
+            continue
+        if any(_subject_matches(neg, subj, "when") or _subject_matches(subj, neg, "when")
+               for neg in negated_subjects for subj, _ in candidates[c]):
             continue
         if not valid_citation(current,c) or c.excerpt.strip() in seen:
             continue

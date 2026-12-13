@@ -1,4 +1,5 @@
 """Launch-scoped browser boundary. No request data in diagnostics."""
+import re
 import secrets
 from uuid import uuid4
 
@@ -6,6 +7,7 @@ HOST = "127.0.0.1"
 PORT = 8000
 PREFIX = "/api/v1"
 JSON_LIMIT = MULTIPART_OVERHEAD = 16 * 1024
+_QUESTION_PATH = re.compile(re.escape(PREFIX) + r"/documents/[^/]+/questions")
 
 _MESSAGES = {
     "forbidden": (403, "Open the trusted local application."),
@@ -14,6 +16,8 @@ _MESSAGES = {
     "too_large": (413, "Reduce the request size."),
     "file_limit": (413, "Choose a file no larger than 5 MiB."),
     "text_limit": (422, "Choose a document with at most 30,000 extracted characters."),
+    "blank_question": (422, "Enter a nonblank question."),
+    "context_overflow": (422, "The request exceeded the 4,096-token local context budget."),
     "unsupported": (415, "Choose a text-based PDF or UTF-8 TXT file."),
     "invalid_document": (422, "Check the file name, format and readable text."),
     "invalid_utf8": (422, "Save the text as UTF-8 and try again."),
@@ -23,13 +27,15 @@ _MESSAGES = {
     "timeout": (408, "The operation timed out. Check local resources."),
     "memory_limit": (422, "The document exceeded the parser memory budget."),
     "parser_limit": (422, "The document exceeded a parser safety limit."),
-    "precondition": (428, "Open the current document before deleting."),
-    "stale_document": (412, "Refresh the document before confirming deletion."),
+    "precondition": (428, "Open the current document before continuing."),
+    "stale_document": (412, "Refresh the document before retrying."),
     "cleanup_failed": (503, "Removal is incomplete. Check storage and restart for recovery."),
     "missing": (404, "Refresh the current view."),
     "busy": (409, "Wait for local capacity."),
     "not_cancellable": (409, "Check the operation status."),
     "storage_blocked": (503, "Check local storage and restart if necessary."),
+    "inference_unavailable": (503, "Local Gemma 3 1B inference is unavailable. Reading remains available."),
+    "invalid_model_output": (500, "The model returned an invalid response. No unverified text was displayed."),
     "operation_failed": (500, "The operation failed. Check local resources."),
     "internal": (500, "The local service could not complete this request."),
 }
@@ -45,12 +51,13 @@ class Fault(Exception):
 
 
 class Session:
-    def __init__(self, port):
+    def __init__(self, port, *, dev_origin=False):
         self.launch_id = str(uuid4())
         self._token = secrets.token_urlsafe(32)
         self._port = port
         self._host = f"{HOST}:{port}".encode()
         self._origin = b"http://" + self._host
+        self._allowed_origins = (self._origin, b"http://127.0.0.1:5173") if dev_origin else (self._origin,)
 
     def close(self):
         self._token = None
@@ -79,7 +86,7 @@ class Session:
             headers[key] = value
         origin = headers.get(b"origin")
         site = headers.get(b"sec-fetch-site")
-        if (headers.get(b"host") != self._host or origin not in (None, self._origin)
+        if (headers.get(b"host") != self._host or origin not in (None, *self._allowed_origins)
                 or site not in (None, b"same-origin")
                 or origin is None and (scope["method"] != "GET" or site is None)):
             raise Fault("forbidden")
@@ -91,6 +98,7 @@ class Session:
                                         b"Bearer " + self._token.encode()):
             raise Fault("unauthorized")
         upload = scope["method"] == "POST" and scope["path"] == PREFIX + "/documents"
+        question = scope["method"] == "POST" and bool(_QUESTION_PATH.fullmatch(scope["path"]))
         transfer = headers.get(b"transfer-encoding")
         if (scope["query_string"] or b"content-encoding" in headers
                 or transfer is not None and (not upload or transfer.lower() != b"chunked"
@@ -100,9 +108,16 @@ class Session:
         if not length.isdigit() or len(length) > 10:
             raise Fault("invalid_request")
         if upload:
-            return True
+            return "upload"
         if int(length) > JSON_LIMIT:
             raise Fault("too_large")
+        if question:
+            if not int(length):
+                raise Fault("invalid_request")
+            media = headers.get(b"content-type", b"").split(b";", 1)[0].strip().lower()
+            if media != b"application/json":
+                raise Fault("unsupported")
+            return "json"
         if int(length):
             raise Fault("invalid_request")
-        return False
+        return ""

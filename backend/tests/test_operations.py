@@ -122,11 +122,13 @@ class LiveTests(LocalServerCase):
         self.assertFalse(config.proxy_headers or config.access_log)
         expected = {"GET /readiness", "POST /session", "GET /operations/{opId}",
                     "POST /operations/{opId}/cancel", "GET /documents", "POST /documents",
-                    "GET /documents/{id}", "DELETE /documents/{id}"}
+                    "GET /documents/{id}", "DELETE /documents/{id}",
+                    "POST /documents/{id}/summaries", "POST /documents/{id}/questions"}
         self.assertEqual({method.upper()+" "+path.removeprefix(PREFIX)
                           for path, methods in config.app.openapi()["paths"].items()
                           for method in methods},expected)
-        code, result = request(self.port,"/readiness",self.token)
+        with patch.object(main.ollama, "check_readiness", return_value=False):
+            code, result = request(self.port,"/readiness",self.token)
         self.assertEqual((code,result["mode"],result["storage"],result["inference"]),
                          (200,"limited","ready","unavailable"))
         for path in ("/documents/unknown/summaries","/session/","/operations/unknown"):

@@ -32,9 +32,15 @@
 
 **Phase 5 M4 — Approved for synthetic-data development.** The [M4 review](m4-api-review.md) records the local service, session and operation policies. Full privacy acceptance remains pending.
 
+**Phase 5 M5 — Approved for synthetic-data development.** The [M5 review](m5-documents-review.md) records streaming import, library and source reads, recoverable deletion, the readiness race correction and 83 passing synthetic tests including M1–M4.
+
+**Phase 5 M6 — Approved as the deterministic evidence foundation for synthetic-data development.** The [M6 review](m6-evidence-review.md) records frozen transient windowing and conservative validation, negation/preposition/multi-clause fixes, separate unseen holdout results, latency/memory measurements and 96 passing synthetic tests including M1–M5.
+
 ## Current phase
 
-**Phase 5 M5 — Document management endpoints (awaiting approval).** The [M5 review](m5-documents-review.md) records streaming import, library and source reads, recoverable deletion, the readiness race correction and 83 passing synthetic tests including M1–M4. M6 has not started.
+**Phase 5 M7 — Approved for synthetic-data development.** The [M7 review](m7-inference-review.md) preserves the local Ollama integration, twice-repeated live SRS evaluation, fresh holdout results, context accounting, latency/resource measurements and 106 passing synthetic tests. Accuracy, context-accounting and privacy limitations remain open.
+
+**Phase 5 M8 — Frontend Library and Document Reader (pending verification).** The [M8 review](m8-frontend-review.md) records implementation, pinned dependencies, blocked installation/build/browser checks, and an inconclusive regression run in the current storage environment. No M9 work has started.
 
 ## SDLC roadmap
 
@@ -59,4 +65,4 @@ Created and checked %LOCALAPPDATA%\LearnoraAI with synthetic data. The directory
 
 ## Blockers
 
-Await M5 approval before M6. Use synthetic data only until explicit privacy acceptance. Native write tracing, unregistered sync tools, full application storage behavior, scoped isolation, DNS monitoring, production AI quality, independent evaluation, long-document coverage and end-to-end performance remain open.
+M7 is approved for synthetic-data development. M8 verification remains pending. Use synthetic data only until explicit privacy acceptance. Native write tracing, unregistered sync tools, full application storage behavior, scoped isolation, DNS monitoring, production AI quality, independent evaluation, frontend integration and end-to-end performance remain open.

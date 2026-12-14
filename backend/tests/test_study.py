@@ -434,6 +434,25 @@ class LiveStudySmokeTests(LocalServerCase):
         for pt in done_s["result"]["points"]:
             self.assertNotIn("two coins", pt["excerpt"])
 
+    def test_live_worst_case_budget_prevents_silent_truncation(self):
+        if not ollama.check_readiness():
+            self.skipTest("local Ollama gemma3:1b is not running")
+        question = "Which day is the seminar?"
+        prefix = "The Lumen seminar meets on Friday in Cedar Hall. "
+        pad_len = 2600
+        excerpt = prefix + ("1234567890" * (pad_len // 10))
+        while ollama.budget_check(
+            ollama._system_prompt(),
+            json.dumps({"task": question, "passages": {"P1": excerpt}}, ensure_ascii=False),
+        ) > ollama.CONTEXT - ollama.OUTPUT:
+            excerpt = excerpt[:-10]
+        window = Window((Passage(Citation("doc-ctx", 1, Span(1, 0, len(excerpt)), excerpt), True, 1.0),), 3500)
+        sel = ollama.select_passages(window, question)
+        self.assertFalse(sel.unknown)
+        self.assertEqual(len(sel.citations), 1)
+        self.assertLessEqual(sel.prompt_tokens + ollama.OUTPUT, ollama.CONTEXT)
+        self.assertLessEqual(sel.prompt_tokens + sel.output_tokens, ollama.CONTEXT)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -54,6 +54,10 @@ _CONTRACTION = re.compile(r"\b(is|are|was|were|has|have|do|does|did|could|would|
 _PREP = re.compile(r"\b(?:of|in|at|on|near|by|to|for|from|with|inside|between|under|above|after|before|behind|beside)\b")
 _CLAUSE_SPLIT = re.compile(r",?\s+(?:and|but|while|whereas)\s+")
 _DET_PREFIX = re.compile(r"(?:^|\s)(?:the|a|an|this|that|these|those|each|every|my|our|their)$")
+_ED_VERB = re.compile(r"\b([a-z]{4,}ed)\b")
+_PRONOUN_CLAUSE = re.compile(r"^(he|she|they|it)\s+([a-z]+)\s+(.+)$")
+_NEG_CLAUSE = re.compile(r"^(.+?)\s+(?:do|does|did|will|would|shall|should|can|could|may|might|must)\s+(?:not|never)\s+([a-z]+)\b(.*)$")
+_AUX_WORDS = frozenset({"do", "does", "did", "will", "would", "shall", "should", "can", "could", "may", "might", "must", "not", "never"})
 _VERB = re.compile(r"\b(is|are|was|were|has|have|had|contains?|contained|holds?|held|"
                    r"brings?|brought|requires?|required|costs?|meets?|met|opens?|opened|"
                    r"closes?|closed|starts?|started|begins?|began|ends?|ended|finishes?|"
@@ -65,6 +69,11 @@ _DATE = re.compile(r"\b(?:\d{4}|jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?
 _TIME = re.compile(r"\b\d{1,2}(?::\d{2}| ?(?:am|pm))\b")
 _NUM = r"(?:\d+(?:\.\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
 _LOCATION = re.compile(r"\b(?:in|at|inside|near|located in|held in) ([^\d\s]\w*)")
+_LOC_PHRASE = re.compile(
+    r"\b(?:in|at|inside|near|located in|held in)\s+([^\d\s][^,.;!?]*?)"
+    r"(?=\s+(?:on\s+(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|at\s+\d|during\b|"
+    r"in\s+(?:\d{4}|jan|feb|mar|apr|may|june?|july?|aug|sep|oct|nov|dec)\b)|$)"
+)
 _ALIAS = {
     "is": "be", "are": "be", "was": "be", "were": "be",
     "has": "have", "had": "have",
@@ -96,7 +105,21 @@ _ATTR_MAP = {
 
 
 def _relation(verb):
-    return _ALIAS.get(verb,verb.removesuffix("s"))
+    return _ALIAS.get(verb, verb.removesuffix("s"))
+
+
+def _same_relation(intent_rel, fact_verb):
+    if _relation(fact_verb) == intent_rel or fact_verb == intent_rel:
+        return True
+    if fact_verb in (intent_rel + "s", intent_rel + "es", intent_rel + "ed"):
+        return True
+    if intent_rel.endswith("e") and fact_verb == intent_rel + "d":
+        return True
+    if intent_rel.endswith("y") and fact_verb in (intent_rel[:-1] + "ies", intent_rel[:-1] + "ied"):
+        return True
+    if len(intent_rel) >= 3 and fact_verb == intent_rel + intent_rel[-1] + "ed":
+        return True
+    return False
 
 
 def _expand_negations(text):
@@ -140,15 +163,51 @@ def _clauses(text):
                 continue
             match = candidate
             break
-        if not match:
+        if match:
+            left = clause[:match.start()].strip()
+            if left not in ("he", "she", "they", "it"):
+                has_prep = bool(_PREP.search(left))
+                subject = terms(re.sub(r"\b(?:do|does|did|will|would|shall|should|can|could|may|might|must|not|never)\b", "", left))
+            value = clause[match.end():].strip(" .!?")
+            if subject and value:
+                yield subject, _relation(match[0]), value, has_prep
             continue
-        left = clause[:match.start()].strip()
-        if left not in ("he","she","they","it"):
+
+        # Regular verb fallback for negated auxiliaries, pronoun-led clauses, or -ed verbs.
+        neg = _NEG_CLAUSE.match(clause)
+        if neg and neg[2] not in _AUX_WORDS:
+            left = neg[1].strip()
+            if left not in ("he", "she", "they", "it"):
+                has_prep = bool(_PREP.search(left))
+                subject = terms(left)
+            value = neg[3].strip(" .!?")
+            if subject and value:
+                yield subject, _relation(neg[2]), value, has_prep
+            continue
+
+        pron = _PRONOUN_CLAUSE.match(clause)
+        if pron and pron[2] not in _AUX_WORDS:
+            value = pron[3].strip(" .!?")
+            if subject and value:
+                yield subject, _relation(pron[2]), value, has_prep
+            continue
+
+        ed_pos = 0
+        while True:
+            ed_cand = _ED_VERB.search(clause, ed_pos)
+            if not ed_cand:
+                break
+            prefix = clause[:ed_cand.start()].strip()
+            if _DET_PREFIX.search(prefix):
+                ed_pos = ed_cand.end()
+                continue
+            left = prefix
             has_prep = bool(_PREP.search(left))
-            subject = terms(re.sub(r"\b(?:do|does|did|will|would|shall|should|can|could|may|might|must|not|never)\b","",left))
-        value = clause[match.end():].strip(" .!?")
-        if subject and value:
-            yield subject, _relation(match[0]), value, has_prep
+            subject = terms(re.sub(r"\b(?:do|does|did|will|would|shall|should|can|could|may|might|must|not|never)\b", "", left))
+            value = clause[ed_cand.end():].strip(" .!?")
+            if subject and value:
+                yield subject, _relation(ed_cand[1]), value, has_prep
+            break
 
 
 def _facts(text):
@@ -217,7 +276,7 @@ def _fits(intent, fact):
                 and _subject_matches(subject, actual[:-1], field, False)):
             return bool(re.search(r"\b"+_NUM+r"\b",value))
     compatible_verb = (
-        verb == relation
+        _same_relation(relation, verb)
         or (relation == "be" and verb in ("be","meet","open","start")
             and field in ("where","when","which day","what day","what time","which year"))
         or (relation == "last" and verb in ("last","be","take") and field == "how long")
@@ -244,6 +303,26 @@ def _fits(intent, fact):
     return field == "what"
 
 
+def _field_answer(field, value):
+    if field in ("which day", "what day"):
+        days = tuple(_DAYS.findall(value))
+        return days or None
+    if field == "where":
+        locs = tuple(
+            " ".join(m[0].split())
+            for m in _LOC_PHRASE.finditer(value)
+            if not _DAYS.fullmatch(m[1].split()[0]) and not _DATE.fullmatch(m[1].split()[0])
+        )
+        return locs or None
+    if field == "what time":
+        times = tuple(_TIME.findall(value))
+        return times or None
+    if field == "which year":
+        years = tuple(re.findall(r"\b\d{4}\b", value))
+        return years or None
+    return value
+
+
 def evaluate(plan, current, reviewed, *, selected=None):
     """Validate completed windows against a fresh snapshot. Never accept arbitrary output text.
 
@@ -268,6 +347,7 @@ def evaluate(plan, current, reviewed, *, selected=None):
     # Inspect every source window for competing values even when the caller
     # selected a single quote. This scan does not count as completed coverage.
     values = defaultdict(set)
+    field_values = defaultdict(set)
     fitted_values = set()
     candidates = {}
     matched = set()
@@ -290,6 +370,8 @@ def evaluate(plan, current, reviewed, *, selected=None):
             key = (subject,verb)
             keys.add(key)
             values[key].add(value)
+            if intent:
+                field_values[key].add(_field_answer(intent[2], value))
             if unsafe:
                 risky.add(key)
                 if has_cancel_or_neg:
@@ -298,13 +380,17 @@ def evaluate(plan, current, reviewed, *, selected=None):
                 relevant = True
                 matched.add(key)
                 if question:
-                    fitted_values.add(value)
+                    fitted_values.add(_field_answer(intent[2], value))
         if relevant and c in approved and not unsafe:
             candidates[c] = keys
 
     conflicts = {key for key in values if len(values[key]) > 1}
+    active_conflicts = (
+        {key for key in matched if len(field_values[key]) > 1}
+        if question else conflicts
+    )
     if question:
-        if conflicts & matched or len(fitted_values) > 1:
+        if active_conflicts or len(fitted_values) > 1:
             return Result((),report,"conflicting")
         if incomplete:
             return Result((),report,"insufficient_coverage")
@@ -316,7 +402,7 @@ def evaluate(plan, current, reviewed, *, selected=None):
             return Result((),report,"ambiguous")
     chosen, seen = [], set()
     for c in available:
-        if c not in candidates or candidates[c] & (conflicts | risky):
+        if c not in candidates or candidates[c] & (active_conflicts | risky):
             continue
         if any(_subject_matches(neg, subj, "when") or _subject_matches(subj, neg, "when")
                for neg in negated_subjects for subj, _ in candidates[c]):

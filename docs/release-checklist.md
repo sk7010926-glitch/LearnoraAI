@@ -4,14 +4,14 @@ Status on 14 December 2026: **release approval is blocked**. M11 automated and s
 
 | Gate | Status | Closure evidence needed |
 | --- | --- | --- |
-| Frozen model quality, twice | Automated pass | Independent reviewer must score complete factual claims and cited support against the frozen key, including wrong-date negative control. |
-| Fresh unseen quality | Automated 8/10 with two false rejections | Review false rejections, claim support and uncertainty on the unseen set; accept or fix with unchanged frozen thresholds. |
-| Context accounting | Unverified | Establish exact rendered prompt token fit before inference or an equally reliable proof that the server did not silently truncate; rerun long/adversarial probes. |
-| Offline and external activity | Unverified | In an authorized isolated environment, run complete launcher/import/study/missing-model/cancel/delete/restart with external network disabled and capture attempted outbound connections and DNS for browser, backend, Ollama and launcher. No Codex connectivity changes. |
-| Storage and private markers | Unverified | Process-scoped file-write trace for private root, system temp, SQLite sidecars, browser cache/profile, crash and restart; scan unique synthetic markers in logs, URLs, persistent browser stores and error bodies. Check unregistered sync paths. |
-| Launcher and regression | Pass in M10/M11 | Preserve actual results and rerun only if release candidate changes. |
-| Native accessibility | Not run | Complete the single checklist below once on the final candidate. |
-| SRS traceability | Conditional | Resolve every unverified NFR-01/02/03/05/06 item in the M11 table, then obtain explicit release approval. |
+| Frozen model quality, twice | Automated pass (10/10, 5/5 twice); **AI-assisted worksheet only** | Independent human reviewer must complete the blank worksheets and negative control in [m11-human-review-instructions.md](m11-human-review-instructions.md) against [m11-human-review-evidence.json](m11-human-review-evidence.json). **Independent human approval remains pending.** |
+| Fresh unseen quality | Automated pass (10/10, 5/5 post-fix) | False-rejection fixes verified (`0` false rejections, `16/16` valid citations). Human confirmation of unseen claims remains part of final review. |
+| Context accounting | Verified (pre-flight bound + live proof) | `ollama.budget_check` (`<= 3,584` UTF-8 bytes) + byte-fallback BPE proof + live `num_ctx=512` truncation check + worst-case `2,959 <= 3,584` test (`test_study.py`). |
+| Offline and external activity | Partially verified (standard-user audit pass; elevated ETW pending) | `m11_privacy_audit.py` verified `0` backend non-loopback calls (`76` connects to `127.0.0.1`) and Chrome host-resolver offline isolation. Run two-terminal elevated monitoring (`scripts/verify-offline-isolation.ps1 -Execute` as Admin + `m11_privacy_audit.py` as standard user; `-Cleanup` for recovery) if required. |
+| Storage and private markers | Partially verified (audit pass; freelist noted) | `0` out-of-root backend writes, `0` `%TEMP%`/sidecar/Chrome-profile markers, `0` logical SQLite rows; raw SQLite freelist bytes noted per SRS logical-delete scope. Kernel file ETW requires elevated session above. |
+| Launcher and regression | Pass (post-fix) | `111/111` backend tests, `4/4` frontend unit tests, `12/12` launcher checks. Restart any pre-existing port-8000 backend instance before testing. |
+| Native accessibility | Pending one user-assisted session | Complete the single Narrator + Windows Contrast checklist below once on the final candidate. |
+| SRS traceability | Conditional | Complete independent human grounding sign-off, native accessibility session, and elevated offline trace (if required), then grant release approval. |
 
 ## One final native accessibility session
 

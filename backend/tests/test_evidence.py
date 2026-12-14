@@ -312,6 +312,57 @@ class EvidenceValidationTests(unittest.TestCase):
             self.assertEqual(res.outcome, "supported", q)
             self.assertEqual(res.points[0].excerpt, expected_excerpt)
 
+    def test_regular_verbs_and_shared_location_with_day_conflict(self):
+        # General regular -ed/pronoun verbs and negation conflict on regular verbs
+        reg_reader = _make_txt(
+            "doc-reg",
+            [
+                "The archivist is Samira Patel. She catalogued seven scrolls.",
+                "The crew mapped three ridges.",
+            ],
+        )
+        for q, ord_ in (
+            ("How many scrolls did the archivist catalogue?", 1),
+            ("How many ridges did the crew map?", 2),
+        ):
+            plan = retrieval.prepare(reg_reader, q)
+            res = validation.evaluate(plan, reg_reader, range(len(plan.windows)))
+            self.assertEqual(res.outcome, "supported", q)
+            self.assertEqual(res.points[0].span.ordinal, ord_)
+
+        reg_neg = _make_txt(
+            "doc-reg-neg",
+            ["The archivist is Samira Patel. She catalogued seven scrolls.", "The archivist did not catalogue seven scrolls."],
+        )
+        neg_plan = retrieval.prepare(reg_neg, "How many scrolls did the archivist catalogue?")
+        self.assertEqual(validation.evaluate(neg_plan, reg_neg, range(len(neg_plan.windows))).outcome, "uncertain")
+
+        # Shared location remains supported when only meeting days conflict; day and mismatched rooms still abstain
+        shared_loc = _make_txt(
+            "doc-shared-loc",
+            [
+                "The Comet club meets on Wednesday in Amber Room.",
+                "The Comet club meets on Friday in Amber Room.",
+            ],
+        )
+        loc_plan = retrieval.prepare(shared_loc, "Where does the Comet club meet?")
+        loc_res = validation.evaluate(loc_plan, shared_loc, range(len(loc_plan.windows)))
+        self.assertEqual(loc_res.outcome, "supported")
+        self.assertIn("Amber Room", loc_res.points[0].excerpt)
+
+        day_plan = retrieval.prepare(shared_loc, "Which day does the Comet club meet?")
+        self.assertEqual(validation.evaluate(day_plan, shared_loc, range(len(day_plan.windows))).reason, "conflicting")
+
+        diff_loc = _make_txt(
+            "doc-diff-loc",
+            [
+                "The Comet club meets on Wednesday in Amber Room.",
+                "The Comet club meets on Friday in Cobalt Room.",
+            ],
+        )
+        diff_plan = retrieval.prepare(diff_loc, "Where does the Comet club meet?")
+        self.assertEqual(validation.evaluate(diff_plan, diff_loc, range(len(diff_plan.windows))).reason, "conflicting")
+
     def test_unicode_citations_and_nfkc_equivalence(self):
         parts = [
             "🌕 The café seminar meets on Friday in ﬁne Hall.",

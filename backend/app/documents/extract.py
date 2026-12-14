@@ -153,11 +153,17 @@ def _deny_side_effects(event, args):
         raise ExtractionError("operation_denied")
 
 
+_BENIGN_XREF_WARNING = "Xref table not zero-indexed. ID numbers for objects will be corrected."
+
+
 class _ParserWarnings(logging.Handler):
     """Detect attempted parser repairs without retaining the message or arguments."""
     seen = False
 
     def emit(self, record):
+        if (record.name == "pypdf._reader" and record.msg == _BENIGN_XREF_WARNING
+                and not record.args):
+            return
         self.seen = True
 
 

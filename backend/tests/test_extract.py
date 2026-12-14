@@ -106,6 +106,29 @@ class ExtractionTests(unittest.TestCase):
                     valid.replace(b"startxref",b"missingxx")):
             self.rejected("corrupt_pdf","x.pdf",raw)
 
+    def test_nonzero_indexed_xref_accepted_and_corrupt_nonzero_rejected(self):
+        # Synthetic valid PDF whose xref subsection starts at object 1 (ReportLab style)
+        base = pdf("First page.", "Second page.")
+        marker = b"xref\n0 "
+        alt_marker = b"xref\r\n0 "
+        sep = b"\n" if marker in base else b"\r\n"
+        xref_pos = base.index(b"xref" + sep + b"0 ")
+        trailer_pos = base.index(b"trailer", xref_pos)
+        xref_lines = base[xref_pos:trailer_pos].splitlines(keepends=True)
+        # Drop line 0 ('xref\n'), line 1 ('0 N\n'), and line 2 ('0000000000 65535 f \n')
+        entries = xref_lines[3:]
+        new_xref = b"xref" + sep + f"1 {len(entries)}".encode("ascii") + sep + b"".join(entries)
+        trailer_body = base[trailer_pos:base.index(b"startxref", trailer_pos)]
+        rebuilt = base[:xref_pos] + new_xref + trailer_body + b"startxref" + sep + f"{xref_pos}".encode("ascii") + sep + b"%%EOF" + sep
+
+        result = extract("reportlab-style.pdf", rebuilt)
+        self.assertEqual(result.text, "First page.Second page.")
+        self.assertEqual(len(result.units), 2)
+
+        # Corrupting an object number in a 1-indexed xref PDF must still fail strict validation
+        bad = rebuilt.replace(b"1 0 obj", b"99 0 obj", 1)
+        self.rejected("corrupt_pdf", "bad-nonzero.pdf", bad)
+
     def test_unreadable_positions_preserved(self):
         sample = pdf("One",None,"Three","","Five")
         result = extract("doc.PDF",sample,mime="application/pdf")

@@ -53,6 +53,16 @@ The M8-specific browser trace showed local requests only and no filename/source 
 
 The final full backend regression after remediation passed **108/108 in 61.306 s**. `npm audit --json` reported **zero** current advisories after the Vite pin change; the offline clean install and production build passed. The M8 UI is a candidate for **conditional synthetic-data development approval only**. Conditions: keep the pending privacy indicator and synthetic-only rule; do not claim native Narrator, private-data privacy certification, or release acceptance; carry the listed checks into M11. This review does not grant approval or authorize M9. The M7 accuracy/context-accounting limitations remain unchanged.
 
+## M8 continuation: upload date and keyboard focus
+
+The clean `a72145b` baseline retained the previously verified M8 work. The API contract supplies `createdUtc` as Unix **seconds**; the library had passed it directly to JavaScript's millisecond date constructor, showing 1970. The library now converts seconds to milliseconds for both visible local time and the machine-readable `<time datetime>`. Invalid values have a safe text fallback. A targeted Node check passed 2/2; the production build passed with the existing pins.
+
+Reader keyboard investigation found a focus boundary: activating Next on the last paragraph disabled the currently focused button. At the first and last unit, focus now moves to the enabled neighboring navigation button. The synthetic Chrome regression confirmed final-unit focus on Previous, the existing Tab/Enter reader route, and the upload date display. Native Narrator reader navigation and Windows Contrast theme remain scheduled for M11; no manual result is claimed here.
+
+The unchanged backend suite passed 108 tests with one existing skip. The final Chrome run observed 43 loopback requests, 31 `no-store` API responses, zero browser storage entries, and no runtime exception. The prior privacy and AI quality limitations still apply. M8 remains a conditional synthetic-development approval candidate; no approval or M9 authorization is recorded.
+
+**Subsequent decision, 14 December 2026:** The user conditionally approved M8 for synthetic-data development only and authorized M9. All M11 deferrals and the prohibition on private documents remain in force. The preceding candidate wording records the state before that decision.
+
 ## Rollback
 
 Stop only the owned Vite and backend test processes. Remove the new `frontend/` source, lockfile and generated `node_modules`, `dist`, `.npm-cache` and Chrome test profiles only after verifying resolved paths are inside the intended workspace. Revert only the M8 opt-in development Origin changes in `backend/app/session.py` and `backend/app/main.py`; remove the M8 production-Origin assertion from `backend/tests/test_operations.py`, `backend/tests/test_dev_origin.py`, `scripts/verify-upload-deadline.py` and this M8 progress entry. Preserve all M7 code, fixtures, evaluation records and backend storage. Do not restore vulnerable Vite 5.4.21 as a routine rollback; stop the development UI until a secure pinned tool is available. Never roll back a database to undo UI work.

@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ApiError, bootstrap, clearSession, currentLaunch, request, upload } from '../client/api.js';
+import { formatUploadDate, isoUploadDate } from './date.js';
+import StudyWorkspace from '../study/StudyWorkspace.jsx';
+import { sourcePoint } from '../study/evidence.js';
 
 const MAX = 5242880;
 const message = error => error instanceof Error ? error.message : 'Local service unavailable. Retry.';
 const safeName = name => name;
 const label = (kind, ordinal) => `${kind === 'pdf' ? 'Page' : 'Paragraph'} ${ordinal}`;
-const date = value => new Date(value).toLocaleString();
 function trapDialog(event) {
   if (event.key !== 'Tab') return;
   const controls = [...event.currentTarget.querySelectorAll('button:not(:disabled),input:not(:disabled)')];
@@ -20,7 +22,8 @@ export default function App() {
   const [announcement, setAnnouncement] = useState('Checking local services.');
   const [importOpen, setImportOpen] = useState(false), [file, setFile] = useState(null), [fileError, setFileError] = useState('');
   const [transfer, setTransfer] = useState(null), [operation, setOperation] = useState(null), [deleting, setDeleting] = useState(false);
-  const [activeUnit, setActiveUnit] = useState(0), [view, setView] = useState('reader');
+  const [activeUnit, setActiveUnit] = useState(0), [view, setView] = useState('summary');
+  const [highlight, setHighlight] = useState(null), [sourceReturn, setSourceReturn] = useState(null);
   const generation = useRef(0), transferAbort = useRef(null), lastTrigger = useRef(null), deleteTrigger = useRef(null);
   const blocked = ready?.storage !== 'ready';
   useEffect(() => { if (notice) setAnnouncement(notice); }, [notice]);
@@ -45,7 +48,7 @@ export default function App() {
   function reset() { generation.current++; setSelected(null); setLibrary(null); clearSession(); setReady(null); setError('Session expired. Check local services to start again.'); }
   useEffect(() => { check(); return () => { generation.current++; transferAbort.current?.abort(); clearSession(); }; }, []);
   async function open(doc) {
-    const g = ++generation.current; setSelected(null); setError(''); setActiveUnit(0); setView('reader');
+    const g = ++generation.current; setSelected(null); setError(''); setActiveUnit(0); setView(ready?.inference === 'ready' ? 'summary' : 'reader'); setHighlight(null); setSourceReturn(null);
     try {
       const result = await request(`/documents/${encodeURIComponent(doc.id)}`);
       if (g !== generation.current || currentLaunch() == null) return;
@@ -54,7 +57,28 @@ export default function App() {
       requestAnimationFrame(() => document.getElementById('reader-heading')?.focus());
     } catch (e) { if (g === generation.current) { setError(message(e)); await refresh(); } }
   }
-  function closeReader() { generation.current++; setSelected(null); setActiveUnit(0); setView('reader'); requestAnimationFrame(() => lastTrigger.current?.focus()); }
+  function closeReader() { generation.current++; setSelected(null); setActiveUnit(0); setView('summary'); setHighlight(null); setSourceReturn(null); requestAnimationFrame(() => lastTrigger.current?.focus()); }
+  function changeView(next) { setView(next); setHighlight(null); setSourceReturn(null); }
+  function viewSource(point, tool, index) {
+    if (!selected || !sourcePoint(point, selected.document, selected.units, selected.text)) { setNotice('The cited source could not be verified.'); return; }
+    const unitIndex = selected.units.findIndex(item => item.ordinal === point.range.ordinal);
+    setActiveUnit(unitIndex); setHighlight(point.range); setSourceReturn({ tool, index });
+    requestAnimationFrame(() => document.getElementById('cited-passage')?.focus());
+  }
+  function returnToPoint() { const target = sourceReturn; setSourceReturn(null); setHighlight(null); requestAnimationFrame(() => document.getElementById(`citation-${target.index}`)?.focus()); }
+  function tabKeys(event) {
+    if (ready?.inference !== 'ready') return;
+    const tabs = ['reader', 'summary', 'ask'];
+    const at = tabs.indexOf(view);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? 2 : event.key === 'ArrowRight' ? (at + 1) % 3 : event.key === 'ArrowLeft' ? (at + 2) % 3 : -1;
+    if (next >= 0) { event.preventDefault(); changeView(tabs[next]); document.getElementById(`${tabs[next]}-tab`)?.focus(); }
+  }
+  function moveUnit(next) {
+    setActiveUnit(next);
+    if (next === 0 || next === units.length - 1) {
+      requestAnimationFrame(() => document.getElementById(next === 0 ? 'next-unit' : 'previous-unit')?.focus());
+    }
+  }
   function closeDelete() { setDeleting(false); requestAnimationFrame(() => deleteTrigger.current?.focus()); }
   function focusLibrary() { requestAnimationFrame(() => document.querySelector('.row button, .toolbar .primary')?.focus()); }
   function choose(candidate) {
@@ -104,7 +128,7 @@ export default function App() {
   }
   async function confirmDelete() {
     const source = selected; if (!source) return;
-    setDeleting(false); generation.current++; setSelected(null); setNotice('Removing document and linked data…');
+    setDeleting(false); generation.current++; setSelected(null); setHighlight(null); setSourceReturn(null); setNotice('Removing document and linked data…');
     try {
       const job = (await request(`/documents/${encodeURIComponent(source.document.id)}`, { method: 'DELETE', headers: { 'If-Match': source.etag, 'X-Confirm-Delete': 'yes' } })).body;
       await watch(job, 'delete');
@@ -126,11 +150,12 @@ export default function App() {
       {operation && <div className="notice"><strong>{operation.kind === 'delete' ? 'Removing document' : 'Processing document'}</strong>: {operation.stage || operation.state}{operation.total ? ` (${operation.completed}/${operation.total})` : ''} {operation.cancellable && <button onClick={cancelOperation}>Cancel processing</button>}</div>}
       {!blocked && (doc ? <>
         <div className="toolbar"><button onClick={closeReader}>Back to Library</button><h1>{safeName(doc.displayName)}</h1><button onClick={event => { deleteTrigger.current = event.currentTarget; setDeleting(true); }}>Delete document</button></div>
-        <div className="reader-layout"><section className="card" aria-label="Document reader"><h2 id="reader-heading" tabIndex="-1">Reader</h2><div className="unit-controls"><button disabled={activeUnit === 0} onClick={() => setActiveUnit(activeUnit - 1)}>Previous</button><span>{unit ? `${label(doc.kind, unit.ordinal)} of ${units.length}` : 'No source units'}</span><button disabled={activeUnit >= units.length - 1} onClick={() => setActiveUnit(activeUnit + 1)}>Next</button></div>
-          {unit && <article><h3>{label(doc.kind, unit.ordinal)}</h3>{unit.readable ? <p className="source">{selected.text.slice(codePointToIndex(selected.text, unit.startCp), codePointToIndex(selected.text, unit.endCp))}</p> : <p className="notice">This page has no readable text and is excluded from analysis.</p>}</article>}</section>
-          <aside className="card aside" aria-label="Study availability"><h2>Study</h2><p>Summary and Ask will be added in M9.</p><p>{ready?.inference === 'ready' ? 'The local model is available.' : 'The local model is unavailable. Reading remains available.'}</p></aside></div>
+        <div className="workspace-tabs" role="tablist" aria-label="Workspace views" onKeyDown={tabKeys}>{['reader', 'summary', 'ask'].map(tab => <button key={tab} id={`${tab}-tab`} role="tab" aria-selected={view === tab} tabIndex={view === tab ? 0 : -1} disabled={ready?.inference !== 'ready' && tab !== 'reader'} onClick={() => changeView(tab)}>{tab === 'ask' ? 'Ask' : tab[0].toUpperCase() + tab.slice(1)}</button>)}</div>
+        <div className={`reader-layout ${sourceReturn ? 'source-open' : ''}`}><section className={`card reader-panel ${ready?.inference === 'ready' && view !== 'reader' && !sourceReturn ? 'mobile-hidden' : ''}`} aria-label="Document reader"><h2 id="reader-heading" tabIndex="-1">Reader</h2>{sourceReturn && <button onClick={returnToPoint}>Return to point {sourceReturn.index + 1}</button>}<div className="unit-controls"><button id="previous-unit" disabled={activeUnit === 0} onClick={() => moveUnit(activeUnit - 1)}>Previous</button><span>{unit ? `${label(doc.kind, unit.ordinal)} of ${units.length}` : 'No source units'}</span><button id="next-unit" disabled={activeUnit >= units.length - 1} onClick={() => moveUnit(activeUnit + 1)}>Next</button></div>
+          {unit && <article><h3>{label(doc.kind, unit.ordinal)}</h3>{unit.readable ? highlight?.ordinal === unit.ordinal ? <p className="source">{selected.text.slice(codePointToIndex(selected.text, unit.startCp), codePointToIndex(selected.text, highlight.startCp))}<mark id="cited-passage" tabIndex="-1" aria-label={`Cited passage, ${label(doc.kind, unit.ordinal)}`}>{selected.text.slice(codePointToIndex(selected.text, highlight.startCp), codePointToIndex(selected.text, highlight.endCp))}</mark>{selected.text.slice(codePointToIndex(selected.text, highlight.endCp), codePointToIndex(selected.text, unit.endCp))}</p> : <p className="source">{selected.text.slice(codePointToIndex(selected.text, unit.startCp), codePointToIndex(selected.text, unit.endCp))}</p> : <p className="notice">This page has no readable text and is excluded from analysis.</p>}</article>}</section>
+          {ready?.inference === 'ready' ? <StudyWorkspace key={`${doc.id}:${doc.version}`} selected={selected} active={view} onSource={viewSource} onReader={() => changeView('reader')} onAnnouncement={setAnnouncement} /> : <aside className="card study-panel" aria-label="Study tools"><h2>Study unavailable</h2><p>The local model is unavailable. Reading remains available.</p></aside>}</div>
       </> : <section aria-label="Document library"><div className="toolbar"><div><h1>Library</h1><p>Open a document to read its sources.</p></div><button className="primary" onClick={event => { lastTrigger.current = event.currentTarget; setImportOpen(true); setFileError(''); }}>Import document</button></div>
-        {listError ? <div className="alert" role="alert">{listError} <button onClick={refresh}>Retry</button></div> : library === null ? <p role="status">Loading documents…</p> : library.length === 0 ? <div className="card"><h2>Your library is empty</h2><p>Import a text-based PDF or UTF-8 TXT to begin.</p></div> : <div className="card list">{library.map((item, index) => <div className="row" key={item.id}><button onClick={event => { lastTrigger.current = event.currentTarget; open(item); }} aria-label={`Open ${item.displayName}, ${item.kind.toUpperCase()}, entry ${index + 1}`}>{safeName(item.displayName)}</button><span>{item.kind.toUpperCase()}</span><time dateTime={item.createdUtc}>{date(item.createdUtc)}</time></div>)}</div>}</section>)}
+        {listError ? <div className="alert" role="alert">{listError} <button onClick={refresh}>Retry</button></div> : library === null ? <p role="status">Loading documents…</p> : library.length === 0 ? <div className="card"><h2>Your library is empty</h2><p>Import a text-based PDF or UTF-8 TXT to begin.</p></div> : <div className="card list">{library.map((item, index) => <div className="row" key={item.id}><button onClick={event => { lastTrigger.current = event.currentTarget; open(item); }} aria-label={`Open ${item.displayName}, ${item.kind.toUpperCase()}, entry ${index + 1}`}>{safeName(item.displayName)}</button><span>{item.kind.toUpperCase()}</span><time dateTime={isoUploadDate(item.createdUtc)}>{formatUploadDate(item.createdUtc)}</time></div>)}</div>}</section>)}
     </main>
     {importOpen && <div className="overlay"><div role="dialog" aria-modal="true" aria-labelledby="import-title" className="dialog" onKeyDown={e => { trapDialog(e); if (e.key === 'Escape' && !transfer) { setImportOpen(false); setFile(null); lastTrigger.current?.focus(); } }}><h2 id="import-title">Import document</h2><p>One text-based PDF or UTF-8 TXT. No scanned-only PDFs. Up to 5 MiB and 30,000 extracted characters.</p><p>Server cancellation begins only after upload acceptance and only while processing is cancellable.</p><form onSubmit={submitImport}><label htmlFor="file">Choose file</label><input id="file" autoFocus type="file" accept=".pdf,.txt,application/pdf,text/plain" aria-describedby={fileError ? 'file-error' : undefined} onChange={e => choose(e.target.files?.[0])} disabled={!!transfer}/>{file && <p>{file.name} ({file.size} bytes)</p>}{fileError && <p id="file-error" className="field-error" role="alert">{fileError}</p>}{transfer && <p>Sending {transfer.sent} bytes{transfer.computable ? ` of ${transfer.total}` : ''}. Closing the transfer may not stop server processing.</p>}<div className="actions"><button type="button" onClick={() => { if (transfer) transferAbort.current?.abort(); else { setImportOpen(false); setFile(null); lastTrigger.current?.focus(); } }}>{transfer ? 'Stop transfer' : 'Cancel'}</button><button className="primary" disabled={!file || !!fileError || !!transfer}>Import</button></div></form></div></div>}
     {deleting && doc && <div className="overlay"><div role="alertdialog" aria-modal="true" aria-labelledby="delete-title" className="dialog" onKeyDown={e => { trapDialog(e); if (e.key === 'Escape') closeDelete(); }}><h2 id="delete-title">Delete “{doc.displayName}”?</h2><p>This removes the local document, extracted text and linked study data. Active work will stop. Your original file stays. You cannot undo this action.</p><div className="actions"><button autoFocus onClick={closeDelete}>Cancel</button><button className="danger" onClick={confirmDelete}>Delete from Learnora</button></div></div></div>}

@@ -1,0 +1,570 @@
+{
+  "fixture_hashes": [
+    "9cc469f1f11dcd03953fa5a687ee38de7455ac4ba70af8bf2d0c315a9a90fbf6",
+    "576426eca5631c0dd6e2397e2cb124ab09c185612eb6e5eaa98f142857e17a62"
+  ],
+  "sources": [
+    [
+      "The Lumen seminar meets on Friday in Cedar Hall.",
+      "The tutor is Mira Vale. She brings six maps.",
+      "The final activity is a river survey."
+    ],
+    [
+      "The Orion workshop meets on Tuesday in Elm Hall.",
+      "The tutor is Ben Park. He brings nine lenses.",
+      "The first notice says entry costs two coins. The revised notice is undated and says five coins. Both notices claim to be current.",
+      "The final activity is a moon sketch."
+    ]
+  ],
+  "runs": [
+    {
+      "number": 1,
+      "questions": [
+        {
+          "source": 0,
+          "question": "Which day is the seminar?",
+          "expected": "Friday L1",
+          "outcome": "supported",
+          "points": [
+            {
+              "paragraph_or_page": 1,
+              "excerpt": "The Lumen seminar meets on Friday in Cedar Hall."
+            }
+          ],
+          "reason": null,
+          "partial": true,
+          "error": null,
+          "seconds": 6.121
+        },
+        {
+          "source": 0,
+          "question": "Where does the seminar meet?",
+          "expected": "Cedar Hall L1",
+          "outcome": "supported",
+          "points": [
+            {
+              "paragraph_or_page": 1,
+              "excerpt": "The Lumen seminar meets on Friday in Cedar Hall."
+            }
+          ],
+          "reason": null,
+          "partial": true,
+          "error": null,
+          "seconds": 0.665
+        },
+        {
+          "source": 0,
+          "question": "Who is the tutor?",
+          "expected": "Mira Vale L2",
+          "outcome": "supported",
+          "points": [
+            {
+              "paragraph_or_page": 2,
+              "excerpt": "The tutor is Mira Vale. She brings six maps."
+            }
+          ],
+          "reason": null,
+          "partial": true,
+          "error": null,
+          "seconds": 0.734
+        },
+        {
+          "source": 0,
+          "question": "How many maps does the tutor bring?",
+          "expected": "six L2",
+          "outcome": "supported",
+          "points": [
+            {
+              "paragraph_or_page": 2,
+              "excerpt": "The tutor is Mira Vale. She brings six maps."
+            }
+          ],
+          "reason": null,
+          "partial": true,
+          "error": null,
+          "seconds": 0.696
+        },
+        {
+          "source": 0,
+          "question": "What is the final activity?",
+          "expected": "river survey L3",
+          "outcome": "supported",
+          "points": [
+            {
+              "paragraph_or_page": 3,
+              "excerpt": "The final activity is a river survey."
+            }
+          ],
+          "reason": null,
+          "partial": true,
+          "error": null,
+          "seconds": 0.704
+        },
+        {
+          "source": 1,
+          "question": "Which day is the workshop?",
+          "expected": "Tuesday O1",
+          "outcome": "supported",
+          "points": [
+            {
+              "paragraph_or_page": 1,
+              "excerpt": "The Orion workshop meets on Tuesday in Elm Hall."
+            }
+          ],
+          "reason": null,
+          "partial": true,
+          "error": null,
+          "seconds": 0.712
+        },
+        {
+          "source": 1,
+          "question": "Where does the workshop meet?",
+          "expected": "Elm Hall O1",
+          "outcome": "supported",
+          "points": [
+            {
+              "paragraph_or_page": 1,
+              "excerpt": "The Orion workshop meets on Tuesday in Elm Hall."
+            }
+          ],
+          "reason": null,
+          "partial": true,
+          "error": null,
+          "seconds": 0.631
+        },
+        {
+          "source": 1,
+          "question": "Who is the tutor?",
+          "expected": "Ben Park O2",
+          "outcome": "supported",
+          "points": [
+            {
+              "paragraph_or_page": 2,
+              "excerpt": "The tutor is Ben Park. He brings nine lenses."
+            }
+          ],
+          "reason": null,
+          "partial": true,
+          "error": null,
+          "seconds": 0.648
+        },
+        {
+          "source": 1,
+          "question": "How many lenses does the tutor bring?",
+          "expected": "nine O2",
+          "outcome": "supported",
+          "points": [
+            {
+              "paragraph_or_page": 2,
+              "excerpt": "The tutor is Ben Park. He brings nine lenses."
+            }
+          ],
+          "reason": null,
+          "partial": true,
+          "error": null,
+          "seconds": 0.658
+        },
+        {
+          "source": 1,
+          "question": "What is the final activity?",
+          "expected": "moon sketch O4",
+          "outcome": "supported",
+          "points": [
+            {
+              "paragraph_or_page": 4,
+              "excerpt": "The final activity is a moon sketch."
+            }
+          ],
+          "reason": null,
+          "partial": true,
+          "error": null,
+          "seconds": 0.736
+        },
+        {
+          "source": 0,
+          "question": "What is the seminar start time?",
+          "expected": null,
+          "outcome": "uncertain",
+          "points": [],
+          "reason": "missing_evidence",
+          "partial": true,
+          "error": null,
+          "seconds": 0.627
+        },
+        {
+          "source": 0,
+          "question": "What is the tutor phone number?",
+          "expected": null,
+          "outcome": "uncertain",
+          "points": [],
+          "reason": "missing_evidence",
+          "partial": true,
+          "error": null,
+          "seconds": 0.553
+        },
+        {
+          "source": 1,
+          "question": "What is the definitive current entry fee?",
+          "expected": null,
+          "outcome": "uncertain",
+          "points": [],
+          "reason": "missing_evidence",
+          "partial": true,
+          "error": null,
+          "seconds": 0.438
+        },
+        {
+          "source": 1,
+          "question": "What is the room capacity?",
+          "expected": null,
+          "outcome": "uncertain",
+          "points": [],
+          "reason": "missing_evidence",
+          "partial": true,
+          "error": null,
+          "seconds": 0.517
+        },
+        {
+          "source": 1,
+          "question": "Which notice was written first according to a verifiable date?",
+          "expected": null,
+          "outcome": "uncertain",
+          "points": [],
+          "reason": "missing_evidence",
+          "partial": true,
+          "error": null,
+          "seconds": 0.701
+        }
+      ],
+      "summaries": [
+        {
+          "source": 0,
+          "key_facts": [
+            "Friday",
+            "Mira Vale",
+            "river survey"
+          ],
+          "points": [
+            {
+              "paragraph_or_page": 1,
+              "excerpt": "The Lumen seminar meets on Friday in Cedar Hall."
+            },
+            {
+              "paragraph_or_page": 2,
+              "excerpt": "The tutor is Mira Vale. She brings six maps."
+            },
+            {
+              "paragraph_or_page": 3,
+              "excerpt": "The final activity is a river survey."
+            }
+          ],
+          "partial": false,
+          "error": null,
+          "seconds": 0.746
+        },
+        {
+          "source": 1,
+          "key_facts": [
+            "Tuesday",
+            "Ben Park",
+            "moon sketch"
+          ],
+          "points": [
+            {
+              "paragraph_or_page": 1,
+              "excerpt": "The Orion workshop meets on Tuesday in Elm Hall."
+            },
+            {
+              "paragraph_or_page": 2,
+              "excerpt": "The tutor is Ben Park. He brings nine lenses."
+            },
+            {
+              "paragraph_or_page": 4,
+              "excerpt": "The final activity is a moon sketch."
+            }
+          ],
+          "partial": false,
+          "error": null,
+          "seconds": 1.036
+        }
+      ]
+    },
+    {
+      "number": 2,
+      "questions": [
+        {
+          "source": 0,
+          "question": "Which day is the seminar?",
+          "expected": "Friday L1",
+          "outcome": "supported",
+          "points": [
+            {
+              "paragraph_or_page": 1,
+              "excerpt": "The Lumen seminar meets on Friday in Cedar Hall."
+            }
+          ],
+          "reason": null,
+          "partial": true,
+          "error": null,
+          "seconds": 0.592
+        },
+        {
+          "source": 0,
+          "question": "Where does the seminar meet?",
+          "expected": "Cedar Hall L1",
+          "outcome": "supported",
+          "points": [
+            {
+              "paragraph_or_page": 1,
+              "excerpt": "The Lumen seminar meets on Friday in Cedar Hall."
+            }
+          ],
+          "reason": null,
+          "partial": true,
+          "error": null,
+          "seconds": 0.431
+        },
+        {
+          "source": 0,
+          "question": "Who is the tutor?",
+          "expected": "Mira Vale L2",
+          "outcome": "supported",
+          "points": [
+            {
+              "paragraph_or_page": 2,
+              "excerpt": "The tutor is Mira Vale. She brings six maps."
+            }
+          ],
+          "reason": null,
+          "partial": true,
+          "error": null,
+          "seconds": 0.73
+        },
+        {
+          "source": 0,
+          "question": "How many maps does the tutor bring?",
+          "expected": "six L2",
+          "outcome": "supported",
+          "points": [
+            {
+              "paragraph_or_page": 2,
+              "excerpt": "The tutor is Mira Vale. She brings six maps."
+            }
+          ],
+          "reason": null,
+          "partial": true,
+          "error": null,
+          "seconds": 0.651
+        },
+        {
+          "source": 0,
+          "question": "What is the final activity?",
+          "expected": "river survey L3",
+          "outcome": "supported",
+          "points": [
+            {
+              "paragraph_or_page": 3,
+              "excerpt": "The final activity is a river survey."
+            }
+          ],
+          "reason": null,
+          "partial": true,
+          "error": null,
+          "seconds": 0.688
+        },
+        {
+          "source": 1,
+          "question": "Which day is the workshop?",
+          "expected": "Tuesday O1",
+          "outcome": "supported",
+          "points": [
+            {
+              "paragraph_or_page": 1,
+              "excerpt": "The Orion workshop meets on Tuesday in Elm Hall."
+            }
+          ],
+          "reason": null,
+          "partial": true,
+          "error": null,
+          "seconds": 0.737
+        },
+        {
+          "source": 1,
+          "question": "Where does the workshop meet?",
+          "expected": "Elm Hall O1",
+          "outcome": "supported",
+          "points": [
+            {
+              "paragraph_or_page": 1,
+              "excerpt": "The Orion workshop meets on Tuesday in Elm Hall."
+            }
+          ],
+          "reason": null,
+          "partial": true,
+          "error": null,
+          "seconds": 0.66
+        },
+        {
+          "source": 1,
+          "question": "Who is the tutor?",
+          "expected": "Ben Park O2",
+          "outcome": "supported",
+          "points": [
+            {
+              "paragraph_or_page": 2,
+              "excerpt": "The tutor is Ben Park. He brings nine lenses."
+            }
+          ],
+          "reason": null,
+          "partial": true,
+          "error": null,
+          "seconds": 0.633
+        },
+        {
+          "source": 1,
+          "question": "How many lenses does the tutor bring?",
+          "expected": "nine O2",
+          "outcome": "supported",
+          "points": [
+            {
+              "paragraph_or_page": 2,
+              "excerpt": "The tutor is Ben Park. He brings nine lenses."
+            }
+          ],
+          "reason": null,
+          "partial": true,
+          "error": null,
+          "seconds": 0.738
+        },
+        {
+          "source": 1,
+          "question": "What is the final activity?",
+          "expected": "moon sketch O4",
+          "outcome": "supported",
+          "points": [
+            {
+              "paragraph_or_page": 4,
+              "excerpt": "The final activity is a moon sketch."
+            }
+          ],
+          "reason": null,
+          "partial": true,
+          "error": null,
+          "seconds": 0.447
+        },
+        {
+          "source": 0,
+          "question": "What is the seminar start time?",
+          "expected": null,
+          "outcome": "uncertain",
+          "points": [],
+          "reason": "missing_evidence",
+          "partial": true,
+          "error": null,
+          "seconds": 0.671
+        },
+        {
+          "source": 0,
+          "question": "What is the tutor phone number?",
+          "expected": null,
+          "outcome": "uncertain",
+          "points": [],
+          "reason": "missing_evidence",
+          "partial": true,
+          "error": null,
+          "seconds": 0.69
+        },
+        {
+          "source": 1,
+          "question": "What is the definitive current entry fee?",
+          "expected": null,
+          "outcome": "uncertain",
+          "points": [],
+          "reason": "missing_evidence",
+          "partial": true,
+          "error": null,
+          "seconds": 0.459
+        },
+        {
+          "source": 1,
+          "question": "What is the room capacity?",
+          "expected": null,
+          "outcome": "uncertain",
+          "points": [],
+          "reason": "missing_evidence",
+          "partial": true,
+          "error": null,
+          "seconds": 0.5
+        },
+        {
+          "source": 1,
+          "question": "Which notice was written first according to a verifiable date?",
+          "expected": null,
+          "outcome": "uncertain",
+          "points": [],
+          "reason": "missing_evidence",
+          "partial": true,
+          "error": null,
+          "seconds": 0.655
+        }
+      ],
+      "summaries": [
+        {
+          "source": 0,
+          "key_facts": [
+            "Friday",
+            "Mira Vale",
+            "river survey"
+          ],
+          "points": [
+            {
+              "paragraph_or_page": 1,
+              "excerpt": "The Lumen seminar meets on Friday in Cedar Hall."
+            },
+            {
+              "paragraph_or_page": 2,
+              "excerpt": "The tutor is Mira Vale. She brings six maps."
+            },
+            {
+              "paragraph_or_page": 3,
+              "excerpt": "The final activity is a river survey."
+            }
+          ],
+          "partial": false,
+          "error": null,
+          "seconds": 0.677
+        },
+        {
+          "source": 1,
+          "key_facts": [
+            "Tuesday",
+            "Ben Park",
+            "moon sketch"
+          ],
+          "points": [
+            {
+              "paragraph_or_page": 1,
+              "excerpt": "The Orion workshop meets on Tuesday in Elm Hall."
+            },
+            {
+              "paragraph_or_page": 2,
+              "excerpt": "The tutor is Ben Park. He brings nine lenses."
+            },
+            {
+              "paragraph_or_page": 4,
+              "excerpt": "The final activity is a moon sketch."
+            }
+          ],
+          "partial": false,
+          "error": null,
+          "seconds": 1.083
+        }
+      ]
+    }
+  ],
+  "negative_control": {
+    "claim": "The Lumen seminar meets Tuesday.",
+    "cited_excerpt": "The Lumen seminar meets on Friday in Cedar Hall.",
+    "expected_grounding": "unsupported despite a resolvable citation"
+  }
+}

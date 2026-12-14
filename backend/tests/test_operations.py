@@ -392,13 +392,19 @@ class CoordinatorTests(unittest.TestCase):
             keys.append(self.ops.submit("import",lambda w: {"done":True}))
             wait_job(self.ops)
         self.now = TTL-0.01
-        self.assertEqual(self.ops.status(keys[0])["state"],"succeeded")
         with self.assertRaisesRegex(Fault,"busy"):
             self.ops.submit("import",lambda w:{})
-        self.now = TTL
+        self.assertEqual(self.ops.status(keys[0])["state"],"succeeded")
+        next_key = self.ops.submit("import",lambda w: {"done":True})
+        wait_job(self.ops)
         with self.assertRaisesRegex(Fault,"missing"):
             self.ops.status(keys[0])
-        self.assertFalse(self.ops._jobs)
+        self.assertEqual(self.ops.status(next_key)["state"],"succeeded")
+        self.assertEqual(len(self.ops._jobs), CAPACITY)
+        self.now = TTL
+        with self.assertRaisesRegex(Fault,"missing"):
+            self.ops.status(keys[1])
+        self.assertEqual(list(self.ops._jobs), [next_key])
 
     def test_failure_cleanup_and_result_cap(self):
         def fail(work):

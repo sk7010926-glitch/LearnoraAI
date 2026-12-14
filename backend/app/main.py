@@ -1,11 +1,15 @@
 """Run with the project venv: python -B -m backend.app.main"""
 import asyncio
 import os
+import sys
+import threading
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from .documents.routes import router as documents
 from .inference import ollama
@@ -58,23 +62,26 @@ async def _lifespan(app):
         await asyncio.to_thread(state.ops.close)
 
 
-def create_app(port=PORT, *, dev_origin=False):
+def create_app(port=PORT, *, dev_origin=False, serve_frontend=False):
     app = FastAPI(lifespan=_lifespan, docs_url=None, redoc_url=None, openapi_url=None,
                   redirect_slashes=False)
     app.state.port = port
     app.state.dev_origin = dev_origin
+    app.state.serve_frontend = serve_frontend
 
     @app.middleware("http")
     async def boundary(request: Request, call_next):
         state = app.state
         try:
-            body_mode = state.session.authorize(request.scope)
+            path = request.scope["path"]
+            public = state.serve_frontend and (path == "/" or path.startswith("/assets/"))
+            body_mode = state.session.authorize_public(request.scope) if public else state.session.authorize(request.scope)
             if not body_mode:
                 async with asyncio.timeout(2):
                     async for chunk in request.stream():
                         if chunk:
                             raise Fault("invalid_request")
-            if request.scope["path"] != PREFIX + "/session":
+            if not public and request.scope["path"] != PREFIX + "/session":
                 if state.storage == "ready" and not await asyncio.to_thread(_storage_available):
                     state.ops.storage(False)
                     state.storage = "blocked"
@@ -88,6 +95,9 @@ def create_app(port=PORT, *, dev_origin=False):
         response.headers["Cache-Control"] = "no-store"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["X-Content-Type-Options"] = "nosniff"
+        if state.serve_frontend:
+            response.headers["Content-Security-Policy"] = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+            response.headers["X-Learnora-App"] = "1"
         return response
 
     @app.exception_handler(404)
@@ -130,15 +140,29 @@ def create_app(port=PORT, *, dev_origin=False):
 
     app.include_router(documents, prefix=PREFIX)
     app.include_router(study, prefix=PREFIX)
+    if serve_frontend:
+        frontend = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+        app.mount("/", StaticFiles(directory=frontend, html=True, check_dir=True), name="frontend")
     return app
 
 
-def server(port=PORT, *, dev_origin=False):
-    config = uvicorn.Config(create_app(port, dev_origin=dev_origin), host=HOST, port=port, workers=1,
+def server(port=PORT, *, dev_origin=False, serve_frontend=False):
+    config = uvicorn.Config(create_app(port, dev_origin=dev_origin, serve_frontend=serve_frontend), host=HOST, port=port, workers=1,
                             proxy_headers=False, access_log=False, log_config=None,
                             log_level="critical", server_header=False, ws="none", http="h11")
     return uvicorn.Server(config)
 
 
 if __name__ == "__main__":
-    server(dev_origin=os.environ.get("LEARNORA_DEV_ORIGIN") == "1").run()
+    if len(sys.argv) > 2 or len(sys.argv) == 2 and sys.argv[1] != "--production":
+        raise SystemExit("Use --production for the bundled application")
+    production = len(sys.argv) == 2
+    instance = server(dev_origin=not production and os.environ.get("LEARNORA_DEV_ORIGIN") == "1", serve_frontend=production)
+    if production:
+        def stop_on_stdin():
+            for line in sys.stdin:
+                if line.strip() == "stop":
+                    instance.should_exit = True
+                    break
+        threading.Thread(target=stop_on_stdin, daemon=True).start()
+    instance.run()

@@ -31,7 +31,7 @@ try {
   const send = (method, params = {}) => new Promise((resolve, reject) => { const key = ++id; pending.set(key, { resolve, reject }); socket.send(JSON.stringify({ id: key, method, params })); });
   const evalJs = async expression => { const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (result.exceptionDetails) throw Error(result.exceptionDetails.text); return result.result.value; };
   await send('Network.enable'); await send('Runtime.enable');
-  for (let i = 0; i < 60; i++) { if (await evalJs('document.body.innerText.includes("Document removed from Learnora") && !document.body.innerText.includes("Removing document and linked data")')) break; await delay(250); }
+  for (let i = 0; i < 60; i++) { if (await evalJs('document.body?.innerText.includes("Library") && !document.body.innerText.includes("Checking local services")')) break; await delay(250); }
   assert.equal(await evalJs('document.body.innerText.includes("Privacy checks pending")'), true);
   assert.equal(await evalJs('document.body.innerText.includes("Library")'), true);
   const state = await evalJs('({ title:document.title, text:document.body.innerText, local:localStorage.length, session:sessionStorage.length, url:location.href })');
@@ -69,7 +69,7 @@ try {
   await evalJs('[...document.querySelectorAll("button")].find(x=>x.textContent==="Import").click()');
   let opened = false;
   for (let i = 0; i < 60; i++) { opened = await evalJs('document.body.innerText.includes("Synthetic M8 orbit")'); if (opened) break; await delay(250); }
-  assert.ok(opened, 'uploaded TXT did not open');
+  assert.ok(opened, `uploaded TXT did not open: ${await evalJs('document.body.innerText')}`);
   assert.equal(await evalJs('document.body.innerText.includes("Second paragraph has an exact source")'), false);
   for (let i = 0; i < 20; i++) { if (await evalJs('document.activeElement?.id === "reader-heading"')) break; await delay(100); }
   assert.equal(await evalJs('document.activeElement?.id'), 'reader-heading');
@@ -82,6 +82,8 @@ try {
   let keyboardOpened = false;
   for (let i = 0; i < 20; i++) { keyboardOpened = await evalJs('document.body.innerText.includes("Second paragraph has an exact source")'); if (keyboardOpened) break; await delay(100); }
   assert.ok(keyboardOpened, 'Enter did not activate Next');
+  for (let i = 0; i < 20; i++) { if (await evalJs('document.activeElement?.id === "previous-unit"')) break; await delay(100); }
+  assert.equal(await evalJs('document.activeElement?.id'), 'previous-unit');
   await evalJs('[...document.querySelectorAll("button")].find(x=>x.textContent==="Delete document").click()');
   await evalJs('[...document.querySelectorAll("button")].find(x=>x.textContent==="Cancel").click()');
   assert.equal(await evalJs('document.body.innerText.includes("Second paragraph has an exact source")'), true);
@@ -93,7 +95,7 @@ try {
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
   assert.equal(await evalJs('document.activeElement?.textContent'), 'Next');
-  for (const expected of ['Delete document', 'Back to Library']) {
+  for (const expected of ['Reader', 'Delete document', 'Back to Library']) {
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9, modifiers: 8 });
     assert.equal(await evalJs('document.activeElement?.textContent'), expected);
@@ -113,6 +115,7 @@ try {
   await evalJs('[...document.querySelectorAll("button")].find(x=>x.textContent==="Back to Library").click()');
   const name = file.split(/[\\/]/).at(-1);
   assert.equal(await evalJs(`[...document.querySelectorAll('.row button')].filter(x=>x.textContent===${JSON.stringify(name)}).length`), 2);
+  assert.equal(await evalJs('[...document.querySelectorAll(".row time")].every(x => new Date(x.dateTime).getFullYear() >= 2025 && !x.textContent.includes("1970"))'), true);
   await evalJs(`[...document.querySelectorAll('.row button')].find(x=>x.textContent===${JSON.stringify(name)}).click()`);
   for (let i = 0; i < 20; i++) { if (await evalJs('document.body.innerText.includes("Delete document")')) break; await delay(100); }
   await evalJs('[...document.querySelectorAll("button")].find(x=>x.textContent==="Delete document").click()');

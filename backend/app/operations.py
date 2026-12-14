@@ -28,6 +28,7 @@ class Work:
         self.cancel = threading.Event()
         self.committing = False
         self.expires = None
+        self.delivered = False
         self.payload = None
         self.info = dict(id=str(uuid4()), launchId=launch, kind=kind, state="queued",
                          stage="validating", completed=0, cancellable=kind != "delete",
@@ -79,6 +80,16 @@ class Operations:
             if job.expires is not None and now >= job.expires:
                 del self._jobs[key]
 
+    def _free_history_slot(self):
+        """Retain undisclosed results, evict the oldest delivered terminal status under pressure."""
+        if len(self._jobs) < CAPACITY:
+            return
+        for key, job in list(self._jobs.items()):
+            if job.delivered and job.expires is not None and job is not self._active:
+                del self._jobs[key]
+                job.payload = None
+                return
+
     def purge(self):
         with self._lock:
             self._purge()
@@ -117,7 +128,10 @@ class Operations:
         self._purge()
         if not self._ready:
             raise Fault("storage_blocked")
-        if self._reservation is not reservation or self._active or len(self._jobs) >= CAPACITY:
+        if self._reservation is not reservation or self._active:
+            raise Fault("busy")
+        self._free_history_slot()
+        if len(self._jobs) >= CAPACITY:
             raise Fault("busy")
 
     @contextmanager
@@ -144,6 +158,7 @@ class Operations:
                                                or active.info["kind"] == "delete"
                                                or active.committing)):
                 raise Fault("busy")
+            self._free_history_slot()
             if len(self._jobs) >= CAPACITY and not any(
                     j.info.get("documentId") == document_id and j.info["kind"] != "delete"
                     for j in self._jobs.values()):
@@ -257,7 +272,10 @@ class Operations:
             if not self._valid(job):
                 self._discard(job)
                 raise Fault("missing")
-            return self._snapshot(job)
+            snapshot = self._snapshot(job)
+            if job.expires is not None:
+                job.delivered = True
+            return snapshot
 
     def cancel(self, key):
         with self._lock:

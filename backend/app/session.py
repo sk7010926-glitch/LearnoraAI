@@ -67,6 +67,29 @@ class Session:
             raise Fault("unauthorized")
         return {"launchId": self.launch_id, "token": self._token}
 
+    def authorize_public(self, scope):
+        """Permit only bundled UI GETs from the exact local application origin."""
+        peer, local = scope.get("client"), scope.get("server")
+        path = scope.get("path", "")
+        if (not peer or peer[0] != HOST or not local or tuple(local[:2]) != (HOST, self._port)
+                or scope.get("scheme") != "http" or scope.get("method") != "GET"
+                or scope.get("query_string") or not (path == "/" or path.startswith("/assets/"))):
+            raise Fault("forbidden")
+        headers = {}
+        for name, value in scope["headers"]:
+            key = name.lower()
+            if (key in (b"forwarded", b"x-real-ip", b"via", b"transfer-encoding")
+                    or key.startswith(b"x-forwarded-")
+                    or key in headers and key in (b"host", b"origin", b"sec-fetch-site", b"content-length")):
+                raise Fault("forbidden")
+            headers[key] = value
+        if (headers.get(b"host") != self._host
+                or headers.get(b"origin") not in (None, self._origin)
+                or headers.get(b"sec-fetch-site") not in (None, b"none", b"same-origin")
+                or headers.get(b"content-length", b"0") not in (b"0", b"")):
+            raise Fault("forbidden")
+        return ""
+
     def authorize(self, scope):
         if not self._token:
             raise Fault("unauthorized")
